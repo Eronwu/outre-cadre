@@ -1,9 +1,11 @@
 import * as T from 'three'
 import { materials } from './build.js'
-import { sitter, painter, chair, portraitFov } from './sitter.js'
+import { loadFigure, painter, chair, portraitFov } from './sitter.js'
 import { gallery } from './gallery.js'
 import { landscape } from './landscape.js'
 import { passage } from './passage.js'
+import { actor } from './actor.js'
+import { localize, t as copy } from './locale.js'
 import { journal } from './journal.js'
 import { clamp, smooth, ground, inValley, inRoom, stops, lisa } from './space.js'
 
@@ -19,11 +21,11 @@ let drag,
   inside = false,
   walking = 0,
   toastTimer
-const markers = stops.map((s) => {
+const markers = stops.map((_, i) => {
   const el = document.createElement('div')
   el.className = 'beacon'
   el.hidden = true
-  el.innerHTML = '<span>' + s.label + '</span><i></i>'
+  el.innerHTML = '<span>' + copy.labels[i] + '</span><i></i>'
   $('#markers').append(el)
   return el
 })
@@ -35,7 +37,20 @@ function pause() {
   joy.set(0, 0)
   $('#joystick i').style.transform = ''
 }
-const notes = journal(pause)
+const motion = {
+  enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  toggle() {
+    this.enabled = !this.enabled
+    try {
+      localStorage.setItem('outrecadre:motion', this.enabled ? 'yes' : 'no')
+    } catch {}
+  },
+}
+try {
+  const preference = localStorage.getItem('outrecadre:motion')
+  if (preference) motion.enabled = preference === 'yes'
+} catch {}
+const notes = journal(pause, motion)
 function toast(message) {
   clearTimeout(toastTimer)
   $('#toast').textContent = message
@@ -48,10 +63,10 @@ function fail(err) {
   el.hidden = false
   el.classList.remove('hide')
   $('#loading span').textContent = /WebGL/i.test(String(err))
-    ? '三维渲染启动失败。请开启浏览器硬件加速，确认支持 WebGL 2 后重试。'
+    ? copy.gpu
     : document.body.dataset.download
-      ? '展厅素材没有加载完整。请检查网络，或下载离线版后用浏览器打开。'
-      : '展厅素材没有加载完整。请重新打开完整的单文件版或从本地服务器访问。'
+      ? copy.error
+      : copy.errorFile
   $('#loading progress').hidden = true
   $('#recovery').hidden = false
 }
@@ -100,13 +115,51 @@ async function start() {
   const hall = gallery(m)
   const returnFrame = new T.WebGLRenderTarget(1024, 1536, { colorSpace: T.SRGBColorSpace })
   const prepare = async () => {
-    const [world, gate] = await Promise.all([landscape(m, returnFrame.texture), passage(renderer)])
-    sitter(world.scene, m, gate.data)
+    const [world, gate, portrait] = await Promise.all([
+      landscape(m, returnFrame.texture),
+      passage(renderer),
+      loadFigure(m, true),
+    ])
+    world.scene.add(portrait)
     manager.itemEnd('bootstrap')
-    return { world, gate }
+    return { world, gate, portrait }
   }
-  const [{ world, gate }] = await Promise.all([prepare(), loaded])
-  const startPose = () => ({ x: 0, z: innerWidth < 550 ? 2.32 : 2.26, y: lisa.y, yaw: 0, pitch: -0.046 })
+  const [{ world, gate, portrait }] = await Promise.all([prepare(), loaded])
+  let model,
+    fetching = false,
+    visit = 0
+  function showOriginal(original) {
+    portrait.visible = original
+    if (model) model.group.visible = !original
+    world.sun.shadow.needsUpdate = true
+  }
+  async function selectVersion() {
+    if (transition || !inside || notes.panel.open || fetching) return
+    const requestedDuring = visit
+    if (!model) {
+      fetching = true
+      try {
+        model = await actor()
+        model.group.visible = false
+        world.scene.add(model.group)
+      } catch (error) {
+        console.warn(error)
+        toast(copy.error)
+        return
+      } finally {
+        fetching = false
+      }
+    }
+    if (inside && !transition && requestedDuring === visit) showOriginal(!portrait.visible)
+  }
+  $('#version').onclick = selectVersion
+  const startPose = () => ({
+    x: 0,
+    z: innerWidth < 550 ? 2.32 : 2.26,
+    y: lisa.y,
+    yaw: 0,
+    pitch: -0.046,
+  })
   const spawn = painter
   let pose = startPose(),
     galleryStop = 0
@@ -123,7 +176,7 @@ async function start() {
       pitch: 0.17,
     }
     pose = [startPose(), overview, feast][i]
-    $('#gallery-view span').textContent = ['展厅全景', '看对面画作', '回到画前'][i]
+    $('#gallery-view span').textContent = copy.change[i]
     setView(camera, pose)
   }
   $('#gallery-view').onclick = () => setStop((galleryStop + 1) % 3)
@@ -152,6 +205,8 @@ async function start() {
     pause()
     stroll = null
     if (enter) {
+      visit++
+      showOriginal(true)
       rise = 0
       stand = false
     }
@@ -176,7 +231,7 @@ async function start() {
       if (facingFrame()) go(false)
       else if (!stand) startWalk()
       else if (near >= 0) notes.story(near)
-      else toast('走近金色标记，阅读手记')
+      else toast(copy.inspect)
     } else if ($('#enter').hidden) reset()
     else go(true)
   }
@@ -206,17 +261,19 @@ async function start() {
       if (document.fullscreenElement) await document.exitFullscreen()
       else await document.documentElement.requestFullscreen()
     } catch {
-      toast('当前浏览器不支持全屏')
+      toast(copy.fullscreenError)
     }
   }
   document.addEventListener('fullscreenchange', () =>
-    full.querySelector('use').setAttribute('href', document.fullscreenElement ? '#collapse' : '#expand'),
+    full
+      .querySelector('use')
+      .setAttribute('href', document.fullscreenElement ? '#collapse' : '#expand'),
   )
   window.addEventListener('blur', pause)
   document.addEventListener('visibilitychange', pause)
   window.addEventListener('keyup', (e) => keys.delete(e.code))
   window.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.altKey || e.metaKey || transition) return
+    if (e.ctrlKey || e.altKey || e.metaKey || transition || e.target === $('#language')) return
     if (notes.panel.open) {
       if (e.code === 'KeyB') notes.panel.close()
       return
@@ -236,6 +293,13 @@ async function start() {
         break
       case 'KeyT':
         setStop((galleryStop + 1) % 3)
+        break
+      case 'KeyV':
+        selectVersion()
+        break
+      case 'KeyM':
+        motion.toggle()
+        toast(motion.enabled ? copy.play : copy.pause)
         break
       case 'KeyJ':
         notes.list()
@@ -323,8 +387,9 @@ async function start() {
     return !world.trunks.some((t) => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r)
   }
   function move(dt) {
-    const f = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown') - joy.y
-    const r = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft') + joy.x
+    const french = document.documentElement.lang === 'fr'
+    const f = held('KeyW', 'ArrowUp', french && 'KeyZ') - held('KeyS', 'ArrowDown') - joy.y
+    const r = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft', french && 'KeyQ') + joy.x
     const len = Math.hypot(f, r)
     if (inside && len > 0.03) {
       stand = true
@@ -377,7 +442,7 @@ async function start() {
         Math.hypot(pose.x - 2, pose.z - 3) > 31.8 &&
         !$('#toast').classList.contains('visible')
       )
-        toast('已到河谷边缘，可以沿河返回石桥')
+        toast(copy.edge)
       walking += moved * 3.5
       if (!inside && pose.z < 1.47 && pose.z > 0 && Math.abs(pose.x) < 0.52 && c > 0.72 && dz < 0)
         go(true)
@@ -390,22 +455,32 @@ async function start() {
     )
     setView(camera, pose, len > 0.03 ? Math.sin(walking) * 0.019 : 0)
   }
+  function text(selector, value) {
+    const el = $(selector)
+    if (el.textContent !== value) el.textContent = value
+  }
   function labels() {
     document.body.classList.toggle('seated', inside && !stand)
     if (inside) {
       const returning = facingFrame()
       $('#explore').hidden = stand && !returning
-      const action = returning ? '穿回画框' : '起身探索'
+      const action = returning ? copy.return : copy.walk
       if ($('#explore span').textContent !== action) $('#explore span').textContent = action
       $('#painter').hidden = !stand
+      $('#version').hidden = stand
+      text('#version', fetching ? copy.wait : portrait.visible ? copy.living : copy.original)
+      $('#version').disabled = fetching
+      text('#eyebrow', copy.inside)
+      text('#subtitle', portrait.visible ? copy.portrait : copy.actor)
+      document.body.classList.toggle('living', !portrait.visible)
       $('#markers').hidden = rise < 1
       const name = !stand
-        ? '画家视角'
+        ? copy.painter
         : pose.z > 14 && Math.abs(pose.x + 3) < 8
-          ? '画中露台'
+          ? copy.places[0]
           : Math.abs(pose.z) < 3 && Math.abs(pose.x - 5) < 10
-            ? '石拱桥'
-            : '河谷'
+            ? copy.places[1]
+            : copy.places[2]
       if ($('#title').textContent !== name) $('#title').textContent = name
       near = -1
       const v = new T.Vector3()
@@ -421,22 +496,21 @@ async function start() {
       })
       $('#inspect').hidden = near < 0 || returning
       if (near >= 0)
-        $('#inspect span').textContent =
-          (notes.read.has(near) ? '重读' : '阅读') + ' · ' + stops[near].label
+        text(
+          '#inspect span',
+          (notes.read.has(near) ? copy.reread : copy.reading) + ' · ' + copy.labels[near],
+        )
     } else {
       const overview = pose.z > 9 && Math.cos(pose.yaw) > 0.55
       const toward = pose.z > 0 && Math.abs(pose.x) < 5.5 && Math.cos(pose.yaw) > 0.4
       const canEnter = toward && pose.z < 5.6 && Math.abs(pose.x) < 2.4 && Math.abs(pose.pitch) < 0.72
       const opposite = pose.z > 0 && Math.cos(pose.yaw) < -0.6
-      const label = opposite ? '加纳的婚宴' : toward && !overview ? '蒙娜丽莎' : '国家厅'
-      if ($('#title').textContent !== label) {
-        $('#title').textContent = label
-        $('#subtitle').textContent = opposite
-          ? '保罗·委罗内塞  ·  1562 – 1563'
-          : toward && !overview
-            ? '列奥纳多·达·芬奇  ·  1503 – 1519'
-            : 'Salle des États  ·  德农馆'
-      }
+      const label = opposite ? 2 : toward && !overview ? 0 : 1
+      text('#eyebrow', copy.museum)
+      text('#title', copy.art[label])
+      text('#subtitle', copy.credits[label])
+      text('#gallery-view span', copy.change[galleryStop])
+      $('#version').hidden = true
       $('#enter').hidden = !canEnter
       $('#locate').hidden = canEnter || galleryStop === 2
     }
@@ -459,8 +533,6 @@ async function start() {
     if (!inside) setStop(0)
     $('#enter').hidden = inside
     $('#locate').hidden = $('#inspect').hidden = true
-    $('#eyebrow').textContent = inside ? '蒙娜丽莎　/　画中世界' : '卢浮宫　/　711 厅'
-    $('#subtitle').textContent = inside ? 'La Gioconda　·　想象重建' : '列奥纳多·达·芬奇　·　1503 – 1519'
     labels()
     gate.release()
     if (!inside) {
@@ -503,12 +575,19 @@ async function start() {
     else gate.render(hall.scene, world.scene, camera, other, smooth(0.36, 0.94, a))
     if (t >= 1) arrive(enter)
   }
+  localize(() => {
+    pause()
+    labels()
+  })
   let last = performance.now()
   function frame(ms) {
     const dt = Math.min(0.085, (ms - last) / 1000)
     last = ms
     if (document.hidden) return
-    if (inside || transition) world.tick(ms / 1000)
+    if (inside || transition) {
+      world.tick(ms / 1000)
+      if (motion.enabled && model?.group.visible && !notes.panel.open) model.tick(dt)
+    }
     if (!inside || transition) hall.tick(ms / 1000)
     if (transition) crossing(dt)
     else {

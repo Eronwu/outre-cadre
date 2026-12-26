@@ -1,14 +1,20 @@
-import { stops } from './space.js'
+import { t } from './locale.js'
+
 const storageKey = 'outrecadre:711:journal:v1'
 const $ = (s) => document.querySelector(s)
 const panel = $('#panel')
 const nextIcon = '<svg><use href="#arrow"/></svg>'
-const info =
-  '按住鼠标或用手指拖动环视。靠近《蒙娜丽莎》，继续向前就能穿过画框。入画后先从画家的位置观察丽莎。点「起身探索」或直接移动，从她身旁走入河谷。画中有三处金色标记，走近后可以阅读并收录手记。'
-export function journal(pause) {
+const record = 'https://collections.louvre.fr/en/ark%3A/53355/cl010062370'
+const credits = 'https://github.com/Eronwu/outre-cadre/blob/main/docs/SOURCES.md'
+const link = (url, label) =>
+  '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + ' ↗</a>'
+
+export function journal(pause, motion) {
   const read = new Set()
   try {
-    for (const i of JSON.parse(localStorage.getItem(storageKey) || '[]')) if (stops[i]) read.add(i)
+    for (const i of JSON.parse(localStorage.getItem(storageKey) || '[]')) {
+      if (Number.isInteger(i) && t.stories[i]) read.add(i)
+    }
   } catch {
     /* Storage may be disabled. Keep this visit in memory. */
   }
@@ -25,24 +31,23 @@ export function journal(pause) {
     $('#close-panel').focus()
   }
   function story(i) {
-    const s = stops[i]
+    const s = t.stories[i]
     read.add(i)
     count()
     try {
       localStorage.setItem(storageKey, JSON.stringify([...read]))
     } catch {}
-    const link = s.source
-      ? ' <a href="' + s.source + '" target="_blank" rel="noopener noreferrer">查看馆藏 ↗</a>'
-      : ''
     show(
-      s.type + '　·　' + s.label,
+      s.type + '　·　' + t.labels[i],
       s.title,
       '<p>' +
         s.text +
         '</p><small>' +
         s.note +
-        link +
-        '</small><button class="entry" id="to-journal">探索手记　' +
+        (i < 2 ? ' ' + link(record, t.link) : '') +
+        '</small><button class="entry" id="to-journal">' +
+        t.notes +
+        '　' +
         read.size +
         ' / 3' +
         nextIcon +
@@ -51,8 +56,8 @@ export function journal(pause) {
     $('#to-journal').onclick = list
   }
   function list() {
-    const rows = stops.map(
-      (s, i) =>
+    const rows = t.labels.map(
+      (label, i) =>
         '<button class="entry" data-stop="' +
         i +
         '" ' +
@@ -60,48 +65,49 @@ export function journal(pause) {
         '><b>0' +
         (i + 1) +
         '</b><span>' +
-        s.label +
+        label +
         '</span>' +
-        (read.has(i) ? nextIcon : '待发现') +
+        (read.has(i) ? nextIcon : t.later) +
         '</button>',
     )
     show(
-      'PASSAGE 711　 /　 ' + read.size + ' OF 3',
-      '探索手记',
-      rows.join('') +
-        '<small>' +
-        (read.size === 3
-          ? '三页手记已收齐。你可以继续漫游，或返回展厅重看画中的细节。'
-          : '走近画中的金色标记，阅读后会自动记录在这台设备上。') +
-        '</small>',
+      'PASSAGE 711　 /　 ' + read.size + ' / 3',
+      t.notes,
+      rows.join('') + '<small>' + (read.size === 3 ? t.complete : t.pending) + '</small>',
     )
     panel.querySelectorAll('[data-stop]').forEach((el) => (el.onclick = () => story(+el.dataset.stop)))
   }
   function help() {
     const file = document.body.dataset.download
-    const download = file ? '<br><a href="' + file + '" download>下载单文件离线版</a>' : ''
-    const mapping = [
-      ['W A S D　/　方向键', '行走'],
-      ['Shift', '快走'],
-      ['T', '切换展厅视角'],
-      ['拖动　/　触屏摇杆', '环视　/　行走'],
-      ['E　/　回车', '入画或阅读'],
-      ['B　/　Esc', '回到画前或关闭手记'],
-      ['J　/　H　/　F', '手记　/　帮助　/　全屏'],
-    ]
+    const download = file ? '<br><a href="' + file + '" download>' + t.download + '</a>' : ''
+    const mapping = t.commands
+      .map((label, i) => '<div class="commands">' + t.keys[i] + '<span>' + label + '</span></div>')
+      .join('')
     show(
       'OUTRECADRE',
-      '操作指南',
+      t.guide,
       '<p>' +
-        info +
-        '</p><br>' +
-        mapping
-          .map(([key, hint]) => '<div class="commands">' + key + '<span>' + hint + '</span></div>')
-          .join('') +
-        '<small>独立艺术体验。711 厅为参考复原，画中河谷为模型重建与人工设计的想象空间。<br>深度估计　DA360 Small · Depth Anything V2 Small<br>空间重建　WorldGen　/　渲染　Three.js' +
+        t.description +
+        '</p><small>' +
+        t.interpretation +
+        '</small>' +
+        '<button class="entry" id="motion">' +
+        (motion.enabled ? t.pause : t.play) +
+        '</button>' +
+        mapping +
+        '<small>' +
+        t.independence +
+        '<br>' +
+        t.byline +
+        '<br>Blender · Three.js · three-mesh-bvh · DA360 · Depth Anything V2 · WorldGen · ImageGen<br>' +
+        link(credits, t.sources) +
         download +
         '</small>',
     )
+    $('#motion').onclick = () => {
+      motion.toggle()
+      $('#motion').textContent = motion.enabled ? t.pause : t.play
+    }
   }
   $('#journal').onclick = list
   $('#help').onclick = help

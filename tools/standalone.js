@@ -3,6 +3,7 @@ import { extname } from 'node:path'
 import assert from 'node:assert/strict'
 
 const types = {
+  '.glb': 'model/gltf-binary',
   '.bin': 'application/octet-stream',
   '.json': 'application/json',
   '.webp': 'image/webp',

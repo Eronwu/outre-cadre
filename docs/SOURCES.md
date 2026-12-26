@@ -1,18 +1,20 @@
-# Passage 711 素材与依据
+# Passage 711 · Art and software credits
 
-## 展厅和作品
+[Rights and scope](RIGHTS.md) · [Image generation record](PROMPTS.md)
 
-- [卢浮宫 711 厅介绍](https://www.louvre.fr/en/explore/the-palace/from-the-mona-lisa-to-the-wedding-feast-at-cana)和[2019 年翻修公告](https://presse.louvre.fr/reouverture-denbspbr-la-salle-des-etats-renoveebr-emla-joconde-em-retrouve-sa-placebr/?lang=fr)用于核对两幅主画相对陈列、深蓝墙面与展墙。
-- 卢浮宫登记的[《蒙娜丽莎》](https://collections.louvre.fr/en/ark%3A/53355/cl010062370)尺寸为宽 0.534、高 0.794 米。带附件宽 0.77、高 1.01 米。第一篇手记中的人物、年代和材质以此为据。[《加纳的婚宴》](https://collections.louvre.fr/ark%3A/53355/cl010064382)宽 9.94、高 6.77 米。
-- 现场参考包括 [Shonagon 的厅内照片（CC0）](https://commons.wikimedia.org/wiki/File:Salle_des_%C3%89tats_-_salle_de_la_Joconde_-_Mona_Lisa_room_-_after_2109_renovation.jpg)、[Goppion 展柜资料](https://www.goppion.com/projects/mus%C3%A9e-du-louvre-salle-des-etats-showcase-for-mona-lisa)和 [VRIC 2020 论文集第 139 页图 3](https://ijvr.eu/article/download/3316/10872#page=139)。展柜门参考值为 2.2 × 3.5 米。现场照片、平面图及第三方建模文件均未打包进场景。
-- 展厅采用约 20 × 36 米的比例推算，中央隔墙和侧通道参照图 3。侧墙选画、尺寸、灯光、展柜细节与出入口均有简化。为自由通行省略了人群和蛇形队列。
-- [卢浮宫的 VR 项目](https://www.louvre.fr/en/explore/life-at-the-museum/the-mona-lisa-in-virtual-reality-in-your-own-home)也讨论了露台的可能性。这里的座位、人物背面、河谷、石桥位置、树木、信件和故事均为独立艺术演绎。画家视角采用画幅反投影，无法据此断定达·芬奇的真实坐标。
+## The room and the paintings
 
-### 画作贴图
+- The [Louvre’s introduction to Room 711](https://www.louvre.fr/en/explore/the-palace/from-the-mona-lisa-to-the-wedding-feast-at-cana) and the [2019 renovation announcement](https://presse.louvre.fr/reouverture-denbspbr-la-salle-des-etats-renoveebr-emla-joconde-em-retrouve-sa-placebr/?lang=fr) document the facing paintings, blue walls and free-standing partition.
+- The museum record for Leonardo da Vinci’s [Mona Lisa](https://collections.louvre.fr/en/ark%3A/53355/cl010062370) gives a width of 0.534 m and height of 0.794 m, or 0.77 × 1.01 m including accessories. The historical note uses this catalogue record. Paolo Veronese’s [The Wedding Feast at Cana](https://collections.louvre.fr/ark%3A/53355/cl010064382) measures 9.94 × 6.77 m.
+- Other visual references include [Shonagon’s CC0 room photograph](https://commons.wikimedia.org/wiki/File:Salle_des_%C3%89tats_-_salle_de_la_Joconde_-_Mona_Lisa_room_-_after_2109_renovation.jpg), the [Goppion display case](https://www.goppion.com/projects/mus%C3%A9e-du-louvre-salle-des-etats-showcase-for-mona-lisa) and [Figure 3 on p. 139 of the VRIC 2020 proceedings](https://ijvr.eu/article/download/3316/10872#page=139). The case door reference is 2.2 × 3.5 m. No architectural files, site photos or plans are embedded in the game.
+- The estimated room is 20 × 36 m. Other artworks, side walls, lights, doorways and the protective case are simplified. The queue barriers have been omitted to allow walking. The [downloadable room study](https://sketchfab.com/3d-models/louvre-salle-des-etat-fd64c35b3ff54779ad7c5d0c8406a556) was a research lead only.
+- The [Louvre’s VR project](https://www.louvre.fr/en/explore/life-at-the-museum/the-mona-lisa-in-virtual-reality-in-your-own-home) also explores a possible terrace. Our seat, sitter’s back, bridge, paths, landscape and letter are independent interpretations. The perspective is registered to the painting and cannot establish where Leonardo actually sat.
 
-以下为 Wikimedia Commons 的公版绘画复制图，原始出处和权利说明见各文件页。项目将图像缩放并转为 WebP。丽莎正面及其相对深度场使用同一份原画复制图。
+## Painting textures
 
-| public/art | Wikimedia Commons 文件 |
+Reproductions from Wikimedia Commons have been resized and converted to WebP. Leonardo’s panel supplies the static portrait’s front and its depth field. The two Veronese paintings in addition to Cana are *La Belle Nani* and *The Supper at Emmaus*. Other gallery works include Tintoretto’s *Paradise* and paintings by Titian.
+
+| public/art | Wikimedia Commons record |
 | --- | --- |
 | lisa.webp | [Mona Lisa, by Leonardo da Vinci, from C2RMF retouched.jpg](https://commons.wikimedia.org/wiki/File:Mona_Lisa%2C_by_Leonardo_da_Vinci%2C_from_C2RMF_retouched.jpg) |
 | cana.webp | [Paolo Veronese, The Wedding at Cana.JPG](https://commons.wikimedia.org/wiki/File:Paolo_Veronese%2C_The_Wedding_at_Cana.JPG) |
@@ -25,11 +27,11 @@
 | tomb.webp | [Département des Peintures du Louvre-LA MISE EN TOMBEAU - circa 1525.jpg](https://commons.wikimedia.org/wiki/File:D%C3%A9partement_des_Peintures_du_Louvre-LA_MISE_EN_TOMBEAU_-_circa_1525.jpg) |
 | thorns.webp | [Titian - Crowning with Thorns - WGA22806.jpg](https://commons.wikimedia.org/wiki/File:Titian_-_Crowning_with_Thorns_-_WGA22806.jpg) |
 
-### 环境材质
+## Environment materials
 
-以下材质来自 [Poly Haven（CC0）](https://polyhaven.com/license)。使用 1K 漫反射贴图，转为 WebP。颜色和铺设比例在渲染时调整。
+[Poly Haven](https://polyhaven.com/license) supplies the following CC0 diffuse maps. The assets were converted to WebP and scaled and tinted in the renderer.
 
-| 材质 | 作者 |
+| Texture | Creator |
 | --- | --- |
 | [diagonal_parquet](https://polyhaven.com/a/diagonal_parquet) | Jenelle van Heerden、Sergej Majboroda |
 | [grey_plaster](https://polyhaven.com/a/grey_plaster) | Rob Tuytel |
@@ -38,11 +40,14 @@
 | [stony_dirt_path](https://polyhaven.com/a/stony_dirt_path) | eye-candy.xyz |
 | [stone_tiles](https://polyhaven.com/a/stone_tiles) | Christopher Melani |
 
-画中环境、植被和丽莎背面使用内置 ImageGen 工具制作。见[生成提示词](PROMPTS.md)。
+## Original studies
 
-## 软件与模型复用
+The valley, trees, reverse of the still portrait and both paintings of Caterina were made with built-in ImageGen. The [prompt record](PROMPTS.md) gives the input references. The stationary and fictional figures have separate Blender meshes. Caterina’s animation uses only her own studies and the poses in src/poses.json.
 
-- [Three.js](https://github.com/mrdoob/three.js) 提供浏览器渲染、合批和水面反射。[three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) 用于沿地表的快速碰撞查询。两者均为 MIT，发布文件附 [许可声明](../public/third-party-notices.txt)。
-- [WorldGen](https://github.com/ZiYang-xie/WorldGen/blob/7ce7b2767fdf31e2727b69a2e61e2e950e3a017f/src/worldgen/utils/general_utils.py)（Ziyang Xie，[Apache-2.0](licenses/WorldGen.txt)）。在 tools/reconstruct.py 中改写全景射线及 RGB-D 回投部分。改为 CPU 计算、负 Z 前向、坐标量化、共享 UV 拓扑和接缝闭合。在浏览器内创建网格，无需 Open3D 或 CUDA。没有使用该项目的 FLUX 权重或完整扩散流程。
-- [Insta360 Research Team 的 DA360](https://github.com/antigravity-tech/DA360/tree/a0e9d33d9bcfabd6842b255e4ce0ba728db52853)（[MIT](licenses/DA360.txt)）在构建阶段提供网络结构，搭配 [DA360 Small](https://huggingface.co/hljiang/DA360) 和 [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small) 的 Apache-2.0 权重。项目只包含推理结果，不分发预训练权重。具体版本、下载设备要求及校验值见 tools。
-- [Musée de Monde](https://github.com/galileo-ml/marble-hackathon)、[Painted Worlds](https://github.com/akumar94/painted-worlds) 和 [汴河入画](https://github.com/zhengrui0207-png/qingming-game) 为调研参考。未采用这些项目的源码、素材或远程服务。
+## Software and models
+
+- [Three.js](https://github.com/mrdoob/three.js) provides rendering, GLB loading, batching and reflections. [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) accelerates terrain queries. Both are MIT licensed. Their [notices](../public/third-party-notices.txt) ship with the viewer.
+- [WorldGen](https://github.com/ZiYang-xie/WorldGen/blob/7ce7b2767fdf31e2727b69a2e61e2e950e3a017f/src/worldgen/utils/general_utils.py) by Ziyang Xie, [Apache 2.0](licenses/WorldGen.txt). The panorama rays and RGB-D backprojection in tools/reconstruct.py adapt this code for CPU calculation, negative Z forward, quantized positions, shared UV topology and seam closure. The viewer builds the terrain mesh without CUDA or Open3D. The FLUX pipeline and weights are unused.
+- [DA360](https://github.com/antigravity-tech/DA360/tree/a0e9d33d9bcfabd6842b255e4ce0ba728db52853) by the Insta360 Research Team, [MIT](licenses/DA360.txt), supplies build-time network definitions. [DA360 Small](https://huggingface.co/hljiang/DA360) and [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small) use Apache 2.0 checkpoints. Only inference outputs are committed. The tools directory lists the revisions and hashes.
+- [Blender](https://www.blender.org/) 4.5 LTS is used for offline sculpting, rigging, shape keys, the chair and GLB export. See the [three authoring scripts’ GPL notice](RIGHTS.md).
+- [Musée de Monde](https://github.com/galileo-ml/marble-hackathon), [Painted Worlds](https://github.com/akumar94/painted-worlds) and [汴河入画](https://github.com/zhengrui0207-png/qingming-game) are related projects. The viewer does not use their code, assets or remote services.

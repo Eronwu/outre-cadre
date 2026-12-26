@@ -73,7 +73,7 @@ if __name__ == '__main__':
     print('Baked', w*h, 'vertices into', target)
 
 
-def portrait_field():
+def portrait_field(source="public/art/lisa.webp", target=OUTPUT/"portrait.bin"):
     # Depth Anything V2 Small on the actual panel, with the original ViT
     # head (no spherical padding). 8-bit near-to-far data for the portal.
     from depth_anything_v2.dpt import DepthAnythingV2
@@ -84,7 +84,7 @@ def portrait_field():
     net = DepthAnythingV2(encoder='vits', features=64, out_channels=[48, 96, 192, 384])
     net.load_state_dict(torch.load(checkpoint, map_location='cpu', weights_only=True))
     net.eval()
-    rgb = cv2.cvtColor(cv2.imread('public/art/lisa.webp'), cv2.COLOR_BGR2RGB)
+    rgb = cv2.cvtColor(cv2.imread(str(source)), cv2.COLOR_BGR2RGB)
     image = torch.tensor(cv2.resize(rgb, (518, 770), interpolation=cv2.INTER_CUBIC), dtype=torch.float32)/255.
     image = (image - torch.tensor([.485, .456, .406])) / torch.tensor([.229, .224, .225])
     with torch.inference_mode():
@@ -93,8 +93,9 @@ def portrait_field():
     lo, hi = np.percentile(disp,[.3,99.7])
     depth = np.rint(255*np.clip((disp-lo)/(hi-lo),0,1)).astype('uint8')
     print('Portrait depth distribution', np.percentile(depth, [1,10,30,50,70,90,99]))
-    (OUTPUT/'portrait.bin').write_bytes(depth.tobytes())
+    target.write_bytes(depth.tobytes())
 
 
 if __name__ == '__main__':
     portrait_field()
+    portrait_field(OUTPUT / "caterina.webp", Path("tools/caterina-depth.bin"))

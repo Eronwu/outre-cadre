@@ -1,77 +1,83 @@
-# OutreCadre · 画框之外
+# OutreCadre · Passage 711
 
-**[在线进入 Passage 711](https://eronwu.github.io/outre-cadre/)**　·　[素材和研究出处](docs/SOURCES.md)　·　[图像生成记录](docs/PROMPTS.md)
+[Play in English](https://eronwu.github.io/outre-cadre/?lang=en)　·　[Jouer en français](https://eronwu.github.io/outre-cadre/?lang=fr)　·　[中文试玩](https://eronwu.github.io/outre-cadre/?lang=zh)　·　[Single-file edition](https://eronwu.github.io/outre-cadre/Passage-711.html)
 
-网络不稳定时，可用[单文件备用入口](https://eronwu.github.io/outre-cadre/Passage-711.html)。右键将链接另存为 HTML，或在在线版的「操作指南」里下载。约 6.6 MiB，双击即可离线运行。
+Walk into Leonardo’s *Mona Lisa* from Room 711 at the Louvre. Begin at the painter’s seat. Look back through the frame at Veronese’s *The Wedding Feast at Cana*, then follow the path down to the stone bridge. Three notes are hidden along the way.
 
-在卢浮宫 711 厅走近《蒙娜丽莎》，从画家的位置看见丽莎。起身，从她身边走过，沿山路下到石桥，去河对岸读一封信。
+![View from the easel with the original portrait, the terrace and the valley](docs/screens/arrival.jpg)
 
-![画家视角，丽莎坐在露台与远山之间](docs/screens/arrival.jpg)
+This is a free, independent art project with no ads, sponsorship or affiliation with the Musée du Louvre. The room is an approximation. The valley, sitter’s back, seat and story are artistic interpretations. [Art and software credits](docs/SOURCES.md) · [Rights and scope](docs/RIGHTS.md) · [ImageGen prompts](docs/PROMPTS.md)
 
-## 怎么玩
+## Visit
 
-- 选择「展厅全景」看中央隔墙与两侧通道，再按一次，转向对面的《加纳的婚宴》。
-- 回到画前，点击《蒙娜丽莎》或「走入画中」。也可以直接按住 W 走入。
-- 入画后，点「起身探索」从丽莎身旁经过，也可以自由走动。点击「画家视角」回到最初的构图。
-- 走近画架、桥上的罗盘和柏树林里的信件，阅读手记。三处内容分别为史实、画作观察与原创虚构。阅读进度保存在当前浏览器的本地存储中。
-- 在画家位置向后转，可以从金框望见《加纳的婚宴》。朝它走去或点「穿回画框」回到 711 厅。漫游时也随时可以选「返回展厅」。
+Use **Step inside** or walk straight ahead. Select **Stand and explore** to step around the sitter. Approach the easel, compass and sealed letter for a historical note, a close look at the painting and an original fictional story. Choose **Painter’s view** to return to the initial composition, or **Back to the gallery** to leave.
 
-| 操作 | 键盘和鼠标 |
+Each visit to the painting opens with the **original view**. The portrait is still. Its face, hands, clothing and veil are textured directly from the panel reproduction. The **Fictional sitter** control loads a second, independently designed character. Caterina is an imaginary Florentine bookbinder with a moving head and a changing expression. Select **Original view** to return to the painted subject.
+
+| Control | Action |
 | --- | --- |
-| 行走、快走 | WASD 或方向键、按住 Shift |
-| 环视 | 按住鼠标拖动 |
-| 入画、起身、阅读 | E 或回车 |
-| 切换展厅视角 | T |
-| 手记、指南、全屏 | J、H、F |
-| 关闭弹窗、返回画前 | Esc 或 B |
+| WASD, physical ZQSD on AZERTY, or arrow keys | Walk |
+| Shift | Walk faster |
+| Drag the scene | Look around |
+| E or Enter | Enter, rise, read or return through the frame |
+| T | Switch between the portrait, the room and Veronese’s painting |
+| V | Switch sitter studies while in the valley |
+| M | Pause or resume the fictional sitter’s movement |
+| J, H, F | Field notes, guide, full screen |
+| Esc or B | Close a note or return to the gallery |
 
-手机上拖动场景环视，用屏幕下方的摇杆行走，点击按钮互动。建议使用开启硬件加速、支持 WebGL 2 的现代浏览器。
+On touchscreens use the joystick to move and drag elsewhere to look around. English is the default. The selector switches English, French and Simplified Chinese without changing the scene or position. The journal, language choice and motion preference stay in browser storage where available. The fictional sitter respects the operating system’s reduced-motion preference by default.
 
-| 711 厅 | 通往河谷的山路 |
+| Salle des États | Toward the bridge |
 | --- | --- |
-| ![711 厅](docs/screens/full-room.jpg) | ![山路与拱桥](docs/screens/valley.jpg) |
+| ![Room 711](docs/screens/full-room.jpg) | ![The path and the bridge](docs/screens/valley.jpg) |
 
-## 运行与验证
+## Run locally
 
-使用 Node.js 24 和 npm。所有画作、贴图、几何和推理结果随仓库分发。运行体验不需要密钥、Python、外部模型服务或付费接口。
+Use a WebGL 2 browser with hardware acceleration. For the offline edition, right-click the single-file link above and save the linked HTML file, or use **Visitor guide → Download the offline edition**. Open it directly from disk. No server or model service is needed. Browser storage for the local file is separate from the hosted game.
+
+Development uses Node.js 24 and npm.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-`npm run build` 创建适用于静态托管的 dist 目录。推送到 main 后，Pages 工作流运行单元测试并部署。项目采用相对资源路径，支持仓库子路径。
+`npm run build` produces the Pages site under `dist/` and a portable `release/Passage-711.html`. Pushing to main runs the tests and deploys through GitHub Actions. Relative paths support repository subdirectories.
 
 ```sh
 npm test
-npm run standalone
+npm run build
 npm run test:browser
 npm run test:offline
 ```
 
-后两项测试默认调用本机 Chrome。也可以运行 `npx playwright install chromium` 后设置 `PW_CHANNEL=chromium`。测试覆盖步行穿画、起身、三个地点、浏览器存档、手机尺寸触控及离线运行。测试截图保存在 test-results。单文件版位于 `release/Passage-711.html`，可直接双击打开，独立于本地服务器。离线版和网页版不共享存档。
+Browser tests use installed Chrome. To use bundled Chromium, run `npx playwright install chromium` and set `PW_CHANNEL=chromium`. Coverage includes the three languages, model switching, both passage directions, walking, journal persistence, touch joystick, interrupted loads, download and offline use.
 
-下面两条命令用于验证公开站点和从站点实际下载的单文件版。
+To check an actual deployment and the file downloaded by that visit, run the following.
 
 ```sh
 PASSAGE_URL=https://eronwu.github.io/outre-cadre/ npm run test:browser
 PASSAGE_HTML=test-results/online/Passage-711.html npm run test:offline
 ```
 
-## 空间从哪里来
+## How the world is built
 
-1. **展厅**　以米为单位搭建。两幅主画使用馆藏尺寸。厅体、展墙、其他作品位置和灯光按照片与平面图估算，未做全馆测绘。仅《蒙娜丽莎》是可穿越入口。
-2. **画与人**　Depth Anything V2 Small 估算画作的相对深度。src/passage.js 用深度场决定远景与人物显露的顺序。src/sitter.js 沿原始视线反投影，并结合手工轮廓、衣裙和背面绘制出静态人物。画家视角优先保留原构图，侧面和背面属于近似补全。
-3. **画中世界**　以生成的山谷全景为输入，DA360 Small 估算径向深度，改写 WorldGen 的全景投影，离线烘焙 512 × 256 个三维顶点。浏览器解码后将网格固定在世界坐标中。近处的可行走地形、拱桥、柱廊、河流、植被与碰撞由 Three.js 和 three-mesh-bvh 处理。
-4. **范围**　河谷的探索半径约 32 米。远山只供远看。当前版本是离线模型重建与实时三维渲染的混合体验，不会边走边生成新地图。画中空间的地理位置和人物背后的场景属于艺术想象。
+- **Museum.** One scene unit represents one metre. The two main paintings use their catalogue dimensions. The room, side walls, lighting, position of other paintings and case are estimates from references. Only the *Mona Lisa* can be entered in this chapter.
+- **Portrait.** Depth Anything V2 Small supplies the panel’s relative depth. The portal uses it during the transition. A separate Blender mesh aligns the painted front to the easel camera, with independent geometry for the other side, a pleated skirt and a walnut chair. The registration test measures the projection of the front vertices in source pixels. It says nothing about the historical accuracy of the unseen surfaces.
+- **Optional study.** Caterina has her own front and back paintings, depth field, armature and facial shape keys. Her 20-second performance is shared by Blender and Three.js. The browser fetches her assets only on request. The two models have separate meshes and textures.
+- **Valley.** DA360 Small estimates depth from a painted panorama. An adapted WorldGen projection bakes 512 × 256 world-space vertices. Three.js and three-mesh-bvh handle terrain, collisions, buildings, water, vegetation and the bridge. The playable area has a radius of about 32 metres. The distant mountains are scenery. This is offline reconstruction with real-time rendering. There is no live generation, API key, paid inference or model download during play.
 
-### 可选的离线重建
+### Optional model builds
 
-仓库已包含推理结果。若要从现有 WebP 重新生成几何与深度数据，在装有 Git、curl、uv 的 macOS 环境执行以下命令。首次准备依赖和两份约 100 MB 的权重需要网络。脚本固定上游版本，推理前校验 SHA-256，使用 CPU 推理，权重保留在被忽略的 .work 目录。
+The committed meshes, textures and depth outputs are sufficient for the game. Authoring uses Git, curl, uv and Python 3.11. Tested on Apple silicon. The depth step fetches two pinned checkpoints of about 100 MB each, checks SHA-256 and runs on CPU. The figure step uses an isolated Blender 4.5 LTS Python environment. It can run independently with the committed depth files.
 
 ```sh
 ./tools/rebuild.sh
+./tools/build-figures.sh
 npm test
 ```
 
-DA360 上游构造器会查找作者本机的独立预训练文件并可能输出 `pretrained model is not available`。这里使用完整检查点，随后以严格模式加载模型参数，缺失任何必需参数都会终止构建。
+The Blender sources are saved as `release/La-Joconde.blend` and `release/Caterina.blend`, with packed images. The corresponding browser exports are `public/world/portrait.glb` and `public/world/caterina.glb`. Their material slots are connected to local WebP textures by the viewer. Only the three Blender scripts listed in [Rights and scope](docs/RIGHTS.md) carry the project's GPL-3.0-or-later notice.
+
+The upstream DA360 constructor may report that its separate pretraining file is missing. The reconstruction then loads the complete checkpoint and fails if a required parameter is absent.

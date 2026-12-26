@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
     />
     <meta name="theme-color" content="#101823" />
-    <title>OutreCadre · 画框之外 — Passage 711</title>
+    <title>OutreCadre · Beyond the Frame — Passage 711</title>
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -40,11 +40,11 @@
         <path d="M12 2 14.5 9.5 22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z" />
       </symbol>
     </svg>
-    <main id="stage" aria-label="可自由行走的三维场景">
+    <main id="stage" aria-label="Walkable 3D gallery">
       <canvas
         id="view"
         tabindex="0"
-        aria-label="按住鼠标拖动环视，WASD 移动，E 互动，H 查看操作"
+        aria-label="Drag to look around. Use WASD to walk, E to interact and H for help."
       ></canvas>
       <div class="shade"></div>
       <div id="markers"></div>
@@ -55,65 +55,77 @@
         <div>OutreCadre<span>PASSAGE 711</span></div>
       </div>
       <nav>
-        <button class="pill" id="journal" aria-label="探索手记">
-          <svg><use href="#book" /></svg><span>探索手记</span><small id="count">0 / 3</small>
+        <label class="pill language">
+          <span id="locale-code" aria-hidden="true">EN</span>
+          <svg viewBox="0 0 14 10" aria-hidden="true"><path d="m2 3 5 5 5-5" /></svg>
+          <select id="language" aria-label="Language">
+            <option value="en" lang="en">English</option>
+            <option value="fr" lang="fr">Français</option>
+            <option value="zh" lang="zh-CN">简体中文</option>
+          </select>
+        </label>
+        <button class="pill" id="journal" aria-label="Field notes">
+          <svg><use href="#book" /></svg><span>Field notes</span><small id="count">0 / 3</small>
         </button>
-        <button class="circle" id="help" title="操作指南 (H)" aria-label="操作指南">
+        <button class="circle" id="help" title="Visitor guide (H)" aria-label="Visitor guide">
           <svg><use href="#question" /></svg>
         </button>
-        <button class="circle" id="full" title="切换全屏 (F)" aria-label="切换全屏">
+        <button class="circle" id="full" title="Full screen (F)" aria-label="Full screen">
           <svg><use href="#expand" /></svg>
         </button>
       </nav>
     </header>
     <aside class="hud" id="location">
-      <div class="kicker" id="eyebrow">卢浮宫 &nbsp; / &nbsp; 711 厅</div>
-      <h1 id="title">蒙娜丽莎</h1>
-      <p id="subtitle">列奥纳多·达·芬奇 &nbsp; · &nbsp; 1503 – 1519</p>
+      <div class="kicker" id="eyebrow">Louvre &nbsp; / &nbsp; Room 711</div>
+      <h1 id="title">Mona Lisa</h1>
+      <p id="subtitle">Leonardo da Vinci &nbsp; · &nbsp; 1503 – 1519</p>
     </aside>
     <div class="hud" id="action">
       <button id="enter">
-        走入画中<svg><use href="#arrow" /></svg>
+        <span>Step inside</span><svg><use href="#arrow" /></svg>
       </button>
       <button id="explore" hidden>
-        <span>起身探索</span><svg><use href="#arrow" /></svg>
+        <span>Stand and explore</span><svg><use href="#arrow" /></svg>
       </button>
       <button id="inspect" hidden>
         <svg><use href="#pin" /></svg><span></span><kbd>E</kbd>
       </button>
       <button id="locate" class="pill" hidden>
-        <svg><use href="#back" /></svg>回到画前
+        <svg><use href="#back" /></svg><span>Back to the portrait</span>
       </button>
     </div>
-    <button class="hud pill" id="gallery-view" title="切换展厅视角 (T)">
-      <svg><use href="#museum" /></svg><span>展厅全景</span>
+    <button class="hud pill" id="gallery-view" title="Gallery views (T)">
+      <svg><use href="#museum" /></svg><span>View the room</span>
     </button>
-    <button class="hud pill" id="painter" hidden>画家视角</button>
-    <button class="hud pill" id="exit" hidden>
-      <svg><use href="#back" /></svg>返回展厅
-    </button>
+    <div class="hud" id="world-nav">
+      <button class="pill" id="exit" hidden>
+        <svg><use href="#back" /></svg><span>Back to the gallery</span>
+      </button>
+      <button class="pill" id="painter" hidden>Painter’s view</button>
+      <button class="pill" id="version" hidden>Original view</button>
+    </div>
     <div class="hud" id="legend">
-      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>&nbsp; 移动</span>
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span id="move-tip">Move</span></span>
       <span
-        ><svg><use href="#mouse" /></svg>拖动环视</span
+        ><svg><use href="#mouse" /></svg><span id="look-tip">Drag to look</span></span
       >
     </div>
-    <div id="joystick" class="hud" aria-label="拖动摇杆移动"><i></i></div>
+    <div id="joystick" class="hud" aria-label="Drag to walk"><i></i></div>
     <div id="toast" role="status"></div>
     <dialog id="panel" aria-labelledby="panel-title">
-      <button id="close-panel" class="circle" aria-label="关闭">
+      <button id="close-panel" class="circle" aria-label="Close">
         <svg><use href="#close" /></svg>
       </button>
       <div id="panel-content"></div>
     </dialog>
     <div id="loading" role="status">
       <img src="/mark.svg" width="56" height="62" alt="" /><strong>OutreCadre</strong
-      ><span>正在布置展厅</span><progress max="1" value="0"></progress>
+      ><span>Preparing the gallery</span><progress max="1" value="0"></progress>
       <div id="recovery" hidden>
-        <button id="retry" class="pill">重新加载</button>
-        <a id="download" hidden download>下载离线版</a>
+        <button id="retry" class="pill">Try again</button>
+        <a id="download" hidden download>Download offline edition</a>
       </div>
-      <noscript>请在启用 JavaScript 和 WebGL 2 的浏览器中打开。</noscript>
+      <noscript>This experience requires JavaScript and WebGL 2.</noscript>
     </div>
     <script>
       // Keep a way out even if the main JavaScript bundle never arrives.
@@ -121,6 +133,33 @@
         const loading = document.querySelector('#loading')
         const recovery = document.querySelector('#recovery')
         const file = document.body.dataset.download
+        const key = 'outrecadre:language'
+        let lang = new URLSearchParams(location.search).get('lang')
+        try {
+          lang ||= localStorage.getItem(key)
+        } catch {}
+        const copy = {
+          en: [
+            'Preparing the gallery',
+            'Try again',
+            'Download offline edition',
+            'Loading is taking longer than usual. You can wait or retry.',
+          ],
+          fr: [
+            'Préparation de la salle',
+            'Réessayer',
+            'Télécharger la version hors ligne',
+            'Le chargement prend du temps. Patientez ou réessayez.',
+          ],
+          zh: ['正在布置展厅', '重新加载', '下载离线版', '加载时间较长，可以继续等待或重试。'],
+        }
+        if (!Object.hasOwn(copy, lang)) lang = 'en'
+        document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang
+        document.querySelector('#language').value = lang
+        const words = copy[lang]
+        loading.querySelector('span').textContent = words[0]
+        document.querySelector('#retry').textContent = words[1]
+        document.querySelector('#download').textContent = words[2]
         if (file) {
           const link = document.querySelector('#download')
           link.hidden = false
@@ -129,7 +168,7 @@
         document.querySelector('#retry').onclick = () => location.reload()
         setTimeout(() => {
           if (loading.hidden || !recovery.hidden || document.body.dataset.scene) return
-          loading.querySelector('span').textContent = '加载时间较长，可以继续等待或重试。'
+          loading.querySelector('span').textContent = words[3]
           recovery.hidden = false
         }, 15000)
       }
