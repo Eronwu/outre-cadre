@@ -16,7 +16,8 @@ for (const name of await readdir('public', { recursive: true, withFileTypes: tru
   const key = path.slice('public'.length)
   const type = types[extname(name.name)]
   assert.ok(type, 'Unknown asset ' + name.name)
-  files[key] = 'data:' + type + ';base64,' + (await readFile(path)).toString('base64')
+  // Read the post-build assets so Pages and the offline copy share one mesh.
+  files[key] = 'data:' + type + ';base64,' + (await readFile('dist' + key)).toString('base64')
 }
 let html = await readFile('dist/index.html', 'utf8')
 const web = html.replace('<body>', '<body data-download="./Passage-711.html">')

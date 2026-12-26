@@ -20,9 +20,10 @@ Room 711 is an independent approximation. Its two principal paintings use catalo
 
 ## Engineering
 
-- The [Three.js and three-mesh-bvh MIT notices](../public/third-party-notices.txt) ship with both editions. The Blender GLB loader comes from Three.js.
+- The [Three.js, three-mesh-bvh and meshoptimizer MIT notices](../public/third-party-notices.txt) ship with both editions. The GLB loader and meshoptimizer decoder ship with Three.js.
+- The [anatomical base meshes](SOURCES.md#the-sculpted-sitter) by Dan Ulrich come from Blender Studio’s CC0 Human Base Meshes bundle.
 - [Poly Haven](https://polyhaven.com/license) publishes the six material textures under CC0. The asset ledger lists the individual artists.
 - The reconstruction code identifies the adapted WorldGen operations and includes the [Apache 2.0 text](licenses/WorldGen.txt). DA360 is an optional [MIT-licensed dependency](licenses/DA360.txt). The [DA360](https://huggingface.co/hljiang/DA360) and [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small) checkpoint pages list Apache 2.0. Only the derived data ships with the game.
-- Following [Blender’s published guidance](https://www.blender.org/about/license/), the authoring scripts [panel.py](../tools/panel.py) and [studio.py](../tools/studio.py) are licensed under [GPL-3.0-or-later](licenses/GPL-3.0.txt). The browser does not load Blender or these Python scripts. The license grant for those scripts does not extend to the viewer, models, other assets or documentation.
+- Following [Blender’s published guidance](https://www.blender.org/about/license/), the authoring scripts [panel.py](../tools/panel.py), [sculpt.py](../tools/sculpt.py) and [studio.py](../tools/studio.py) are licensed under [GPL-3.0-or-later](licenses/GPL-3.0.txt). The browser does not load Blender or these Python scripts. The license grant for those scripts does not extend to the viewer, models, other assets or documentation.
 
 No blanket reuse license is granted for the rest of the project. Existing third-party licenses and public-domain status remain unchanged.

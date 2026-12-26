@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { materials } from './build.js'
 import { loadFigure, painter, chair, portraitFov } from './sitter.js'
+import { inspection } from './orbit.js'
 import { gallery } from './gallery.js'
 import { landscape } from './landscape.js'
 import { passage } from './passage.js'
@@ -13,6 +14,7 @@ const canvas = $('#view')
 const lerp = T.MathUtils.lerp
 const keys = new Set()
 const joy = new T.Vector2()
+const fingers = new Map()
 let drag,
   stick,
   transition,
@@ -31,6 +33,7 @@ const markers = stops.map((_, i) => {
 
 function pause() {
   keys.clear()
+  fingers.clear()
   drag = null
   stick = null
   joy.set(0, 0)
@@ -65,6 +68,7 @@ async function start() {
   const other = camera.clone()
   let rise = 0,
     stand = false,
+    orbit = null,
     stroll = null
   const galleryFov = (ratio) => (ratio < 0.86 ? 64 : 51)
   // Hold the original painted composition looking ahead. When turning around
@@ -87,6 +91,7 @@ async function start() {
       c.fov = c === other || (inside && !transition) ? valleyFov(ratio) : galleryFov(ratio)
       c.updateProjectionMatrix()
     }
+    orbit?.frame(camera)
   }
   resize()
   window.addEventListener('resize', resize)
@@ -157,9 +162,9 @@ async function start() {
   setTimeout(() => {
     if ($('#loading').classList.contains('hide')) $('#loading').hidden = true
   }, 550)
-  document.body.dataset.scene = 'gallery'
   function go(enter) {
     if (transition || notes.panel.open) return
+    if (orbit) easel()
     pause()
     stroll = null
     if (enter) {
@@ -179,7 +184,7 @@ async function start() {
     setStop(0)
   }
   function facingFrame() {
-    return pose.z > 20.7 && Math.abs(pose.x + 3) < 1.45 && Math.cos(pose.yaw) < -0.75
+    return !orbit && pose.z > 20.7 && Math.abs(pose.x + 3) < 1.45 && Math.cos(pose.yaw) < -0.75
   }
   function contextAction() {
     if (transition || notes.panel.open) return
@@ -193,10 +198,12 @@ async function start() {
   }
   function startWalk() {
     if (stand || transition || !inside) return
+    if (orbit) easel()
     stand = true
     stroll = { elapsed: 0, yaw: Math.atan2(Math.sin(pose.yaw), Math.cos(pose.yaw)), pitch: pose.pitch }
   }
-  $('#painter').onclick = () => {
+  function easel() {
+    orbit = null
     pause()
     stroll = null
     pose = { ...painter }
@@ -205,6 +212,27 @@ async function start() {
     resize()
     setView(camera, pose)
   }
+  function toggleInspection() {
+    if (!inside || stand || transition || notes.panel.open) return
+    if (orbit) return easel()
+    pause()
+    orbit = inspection()
+    orbit.frame(camera)
+  }
+  $('#painter').onclick = easel
+  $('#orbit').onclick = toggleInspection
+  $('#closer').onclick = () => orbit?.dolly(0.13)
+  $('#farther').onclick = () => orbit?.dolly(-0.13)
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (!orbit || transition || notes.panel.open || e.ctrlKey) return
+      e.preventDefault()
+      const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1)
+      orbit.dolly(clamp(-delta / 940, -0.22, 0.22))
+    },
+    { passive: false },
+  )
   $('#explore').onclick = contextAction
   $('#enter').onclick = () => go(true)
   $('#inspect').onclick = contextAction
@@ -243,9 +271,12 @@ async function start() {
       case 'Enter':
         contextAction()
         break
+      case 'KeyO':
+        toggleInspection()
+        break
       case 'Escape':
       case 'KeyB':
-        inside ? go(false) : reset()
+        orbit ? easel() : inside ? go(false) : reset()
         break
       case 'KeyT':
         setStop((galleryStop + 1) % 3)
@@ -261,13 +292,35 @@ async function start() {
         break
     }
   })
+  function span() {
+    const [a, b] = fingers.values()
+    return Math.max(1, a.distanceTo(b))
+  }
   canvas.onpointerdown = (e) => {
-    if (transition || drag || e.button !== 0) return
+    if (transition || e.button !== 0) return
+    if (orbit) {
+      if (fingers.size >= 2) return
+      canvas.setPointerCapture(e.pointerId)
+      fingers.set(e.pointerId, new T.Vector2(e.clientX, e.clientY))
+      return
+    }
+    if (drag) return
     stroll = null
     canvas.setPointerCapture(e.pointerId)
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dist: 0 }
   }
   canvas.onpointermove = (e) => {
+    if (orbit && fingers.has(e.pointerId)) {
+      const last = fingers.get(e.pointerId)
+      const dx = e.clientX - last.x,
+        dy = e.clientY - last.y
+      const scale = (2 * Math.PI) / Math.max(480, Math.min(1260, innerWidth * 1.14))
+      const previous = fingers.size === 2 ? span() : null
+      last.set(e.clientX, e.clientY)
+      if (previous !== null) orbit.dolly(Math.log(span() / previous) * 0.73)
+      else orbit.turn(-dx * scale, dy * scale * 0.62)
+      return
+    }
     if (drag?.id !== e.pointerId) return
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
@@ -279,7 +332,7 @@ async function start() {
     drag.dist += Math.abs(dx) + Math.abs(dy)
   }
   canvas.onpointerup = (e) => {
-    if (drag?.id !== e.pointerId) return
+    if (fingers.delete(e.pointerId) || drag?.id !== e.pointerId) return
     const tap = drag.dist < 6
     drag = null
     if (!tap) return
@@ -302,8 +355,9 @@ async function start() {
     )
       go(true)
   }
-  canvas.onpointercancel = () => {
-    drag = null
+  canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+    fingers.delete(e.pointerId)
+    if (drag?.id === e.pointerId) drag = null
   }
   const pad = $('#joystick')
   pad.onpointerdown = (e) => {
@@ -339,6 +393,12 @@ async function start() {
     const french = document.documentElement.lang === 'fr'
     const f = held('KeyW', 'ArrowUp', french && 'KeyZ') - held('KeyS', 'ArrowDown') - joy.y
     const r = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft', french && 'KeyQ') + joy.x
+    if (orbit) {
+      orbit.turn(r * dt * 1.45, 0)
+      orbit.dolly((f + held('Equal', 'NumpadAdd') - held('Minus', 'NumpadSubtract')) * dt * 0.65)
+      orbit.frame(camera)
+      return
+    }
     const len = Math.hypot(f, r)
     if (inside && len > 0.03) {
       stand = true
@@ -410,22 +470,27 @@ async function start() {
   }
   function labels() {
     document.body.classList.toggle('seated', inside && !stand)
+    document.body.classList.toggle('orbiting', Boolean(orbit))
+    $('#orbit').hidden = !inside || stand || Boolean(orbit)
+    $('#lens').hidden = !orbit
     if (inside) {
       const returning = facingFrame()
       $('#explore').hidden = stand && !returning
       const action = returning ? copy.return : copy.walk
       if ($('#explore span').textContent !== action) $('#explore span').textContent = action
-      $('#painter').hidden = !stand
+      $('#painter').hidden = !stand && !orbit
       text('#eyebrow', copy.inside)
-      text('#subtitle', copy.portrait)
+      text('#subtitle', orbit ? copy.orbitHint : copy.portrait)
       $('#markers').hidden = rise < 1
-      const name = !stand
-        ? copy.painter
-        : pose.z > 14 && Math.abs(pose.x + 3) < 8
-          ? copy.places[0]
-          : Math.abs(pose.z) < 3 && Math.abs(pose.x - 5) < 10
-            ? copy.places[1]
-            : copy.places[2]
+      const name = orbit
+        ? copy.orbit
+        : !stand
+          ? copy.painter
+          : pose.z > 14 && Math.abs(pose.x + 3) < 8
+            ? copy.places[0]
+            : Math.abs(pose.z) < 3 && Math.abs(pose.x - 5) < 10
+              ? copy.places[1]
+              : copy.places[2]
       if ($('#title').textContent !== name) $('#title').textContent = name
       near = -1
       const v = new T.Vector3()
@@ -519,6 +584,15 @@ async function start() {
     else gate.render(hall.scene, world.scene, camera, other, smooth(0.36, 0.94, a))
     if (t >= 1) arrive(enter)
   }
+  const startView = new URLSearchParams(location.search).get('view')
+  if (startView === 'portrait' || startView === 'orbit') {
+    arrive(true)
+    if (startView === 'orbit') {
+      orbit = inspection({ closeUp: true })
+      orbit.frame(camera)
+      labels()
+    }
+  } else document.body.dataset.scene = 'gallery'
   localize(() => {
     pause()
     labels()

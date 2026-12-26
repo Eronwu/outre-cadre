@@ -27,6 +27,10 @@ export function localize(onChange) {
     $('#enter span').textContent = t.enter
     $('#exit span').textContent = t.exit
     $('#painter').textContent = t.painter
+    $('#orbit span').textContent = t.orbit
+    $('#orbit').title = t.orbit + ' (O)'
+    label('#closer', t.zoomIn)
+    label('#farther', t.zoomOut)
     $('#locate span').textContent = t.change[2]
     $('#move-tip').textContent = t.movement
     $('#look-tip').textContent = t.look

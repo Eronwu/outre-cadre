@@ -12,7 +12,7 @@
 
 ## Painting textures
 
-Reproductions from Wikimedia Commons have been resized and converted to WebP. Leonardo’s panel supplies the static portrait’s front and its depth field. The two Veronese paintings in addition to Cana are *La Belle Nani* and *The Supper at Emmaus*. Other gallery works include Tintoretto’s *Paradise* and paintings by Titian.
+Reproductions from Wikimedia Commons have been resized and converted to WebP. The gallery and portal use Leonardo’s panel. It also supplies the reference for the depth field, facial proportions and visual tests. The two Veronese paintings in addition to Cana are *La Belle Nani* and *The Supper at Emmaus*. Other gallery works include Tintoretto’s *Paradise* and paintings by Titian.
 
 | public/art | Wikimedia Commons record |
 | --- | --- |
@@ -42,12 +42,20 @@ Reproductions from Wikimedia Commons have been resized and converted to WebP. Le
 
 ## Original studies
 
-The valley, trees and imagined reverse of the portrait were made with built-in ImageGen. The [prompt record](PROMPTS.md) gives the input references. The front of the Blender model uses the same reproduction of Leonardo’s *Mona Lisa* as the panel in Room 711.
+The valley and trees were made with built-in ImageGen. The [prompt record](PROMPTS.md) gives the input references.
+
+## The sculpted sitter
+
+The neutral head, neck and hand topology comes from Dan Ulrich’s [Human Base Meshes](https://www.blender.org/download/demo-files/) for Blender Studio, released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The source is version 1.4.1 of the [asset bundle](https://download.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip) with SHA-256 `811f43accbb31a88266d932f8f5563b2d13586fca0ba2693aad1f5fe582b3515`.
+
+[`anatomy.npz`](../tools/anatomy.npz) stores only neutral positions in metres and polygon indices. The head and neck come from `GEO-body_female_realistic` above 1.198 m and within 0.149 m of the centre plane. Both hands use the same independent realistic hand mesh. The archive contains no photographs, materials or rigs.
+
+The figure build fits the facial proportions, poses the hands and models the eyes, lashes, hair, veil, clothing and chair. It uses no image inputs. The comparison in the README shows a crop of the painting next to the WebGL sculpture on a neutral background. Its camera matches the game’s easel.
 
 ## Software and models
 
-- [Three.js](https://github.com/mrdoob/three.js) provides rendering, GLB loading, batching and reflections. [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) accelerates terrain queries. Both are MIT licensed. Their [notices](../public/third-party-notices.txt) ship with the viewer.
+- [Three.js](https://github.com/mrdoob/three.js) provides rendering, GLB loading, batching and reflections. [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) accelerates terrain queries. [meshoptimizer](https://github.com/zeux/meshoptimizer) compresses the geometry for delivery. All three use the MIT license. Their [notices](../public/third-party-notices.txt) ship with the viewer.
 - [WorldGen](https://github.com/ZiYang-xie/WorldGen/blob/7ce7b2767fdf31e2727b69a2e61e2e950e3a017f/src/worldgen/utils/general_utils.py) by Ziyang Xie, [Apache 2.0](licenses/WorldGen.txt). The panorama rays and RGB-D backprojection in tools/reconstruct.py adapt this code for CPU calculation, negative Z forward, quantized positions, shared UV topology and seam closure. The viewer builds the terrain mesh without CUDA or Open3D. The FLUX pipeline and weights are unused.
 - [DA360](https://github.com/antigravity-tech/DA360/tree/a0e9d33d9bcfabd6842b255e4ce0ba728db52853) by the Insta360 Research Team, [MIT](licenses/DA360.txt), supplies build-time network definitions. [DA360 Small](https://huggingface.co/hljiang/DA360) and [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small) use Apache 2.0 checkpoints. Only inference outputs are committed. The tools directory lists the revisions and hashes.
-- [Blender](https://www.blender.org/) 4.5 LTS is used to model the sitter and chair, project the panel onto the mesh and export the GLB. See the [authoring scripts’ GPL notice](RIGHTS.md).
+- [Blender](https://www.blender.org/) 4.5 LTS is used to sculpt the sitter, model the chair, compute ambient shadows and export the GLB. See the [authoring scripts’ GPL notice](RIGHTS.md).
 - [Musée de Monde](https://github.com/galileo-ml/marble-hackathon), [Painted Worlds](https://github.com/akumar94/painted-worlds) and [汴河入画](https://github.com/zhengrui0207-png/qingming-game) are related projects. The viewer does not use their code, assets or remote services.

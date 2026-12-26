@@ -62,8 +62,9 @@ const snap = async (p, name) => {
   await p.screenshot({ path: dir + '/' + name + '.jpg', quality: 90 })
   console.log(name, await p.locator('#title').innerText())
 }
-// Compare the composited screen, including the UI vignette, with the same
-// areas of the panel. GPU texture filtering can differ slightly from Canvas.
+// Compare the palette and placement of the sculpt with the panel from
+// the same vantage point. The portrait is independently lit geometry, so
+// also check that the eyes and hands remain legible against the shadows.
 async function checkPortrait(page) {
   const png = await page.screenshot({ scale: 'css' })
   const errors = await page.evaluate(
@@ -96,15 +97,78 @@ async function checkPortrait(page) {
         }
         return total / count
       }
-      return { face: difference(355, 260, 172, 185), hands: difference(265, 1095, 206, 146) }
+      function value(x, y, r) {
+        let count = 0,
+          sum = 0
+        for (let i = Math.ceil(left + (x - r) * scale); i <= left + (x + r) * scale; i++) {
+          for (let j = Math.ceil(top + (y - r) * scale); j <= top + (y + r) * scale; j++) {
+            const at = (j * innerWidth + i) * 4
+            sum += view[at] * 0.299 + view[at + 1] * 0.587 + view[at + 2] * 0.114
+            count++
+          }
+        }
+        return sum / count
+      }
+      const cheeks = (value(383, 385, 11) + value(477, 383, 11)) * 0.5
+      const eyes = (value(388, 332, 6) + value(484, 331, 6)) * 0.5
+      return {
+        face: difference(355, 260, 172, 185),
+        hands: difference(265, 1095, 206, 146),
+        eyeContrast: cheeks - eyes,
+        hairContrast: cheeks - value(611, 322, 12),
+        handContrast: value(346, 1129, 21) - value(442, 1011, 21),
+      }
     },
     'data:image/png;base64,' + png.toString('base64'),
   )
+  console.log('Sculpt on screen', errors)
   assert(
-    errors.face < 9 && errors.hands < 7,
-    'Portrait colour error out of 255 ' + JSON.stringify(errors),
+    errors.face < 31 &&
+      errors.hands < 32 &&
+      errors.eyeContrast > 80 &&
+      errors.hairContrast > 98 &&
+      errors.handContrast > 85,
+    'Portrait colour differences and contrast on a 0–255 scale ' + JSON.stringify(errors),
   )
 }
+// The back of the head must occlude the bright gallery. Test a region
+// wholly inside the hair, independent of the screen aspect and language.
+async function checkReverse(page) {
+  const { width, height } = page.viewportSize()
+  const radius = Math.round(Math.min(width, height) * 0.087)
+  const png = await page.screenshot({
+    scale: 'css',
+    clip: {
+      x: Math.floor(width / 2) - radius,
+      y: Math.floor(height / 2) - radius,
+      width: radius * 2,
+      height: radius * 2,
+    },
+  })
+  const coverage = await page.evaluate(
+    async (src) => {
+      const img = new Image()
+      img.src = src
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = img.width
+      canvas.height = img.height
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      const { data } = ctx.getImageData(0, 0, img.width, img.height)
+      let hair = 0
+      for (let j = 0; j < data.length; j += 4) {
+        const value = 0.299 * data[j] + 0.587 * data[j + 1] + 0.114 * data[j + 2]
+        if (value > 6 && value < 81 && data[j] > data[j + 1]) hair++
+      }
+      return hair / (data.length / 4)
+    },
+    'data:image/png;base64,' + png.toString('base64'),
+  )
+  console.log('Rear coverage', coverage)
+  assert(coverage > 0.975, 'Gap or unexpected surface in the hair at the back of the head')
+}
+
 try {
   const page = await create({ viewport: { width: 1280, height: 800 } })
   const press = (key) => page.keyboard.press(key)
@@ -153,6 +217,40 @@ try {
   assert.equal(await page.locator('#title').innerText(), 'Painter’s view')
   assert.equal(await page.locator('#subtitle').innerText(), original)
   await snap(page, 'back-at-easel')
+  await checkPortrait(page)
+  await page.locator('#orbit').click()
+  await tick(2)
+  assert.equal(await page.locator('#title').innerText(), 'View in 3D')
+  assert(await page.locator('#painter').isVisible())
+  await snap(page, 'orbit')
+  await page.locator('#closer').click()
+  await page.mouse.move(700, 385)
+  await page.mouse.wheel(0, -135)
+  await tick(3)
+  await snap(page, 'detail')
+  const dragView = async (dx) => {
+    await page.mouse.move(875, 385)
+    await page.mouse.down()
+    await page.mouse.move(875 - dx, 385, { steps: 7 })
+    await page.mouse.up()
+    await tick(2)
+  }
+  await dragView(201)
+  await snap(page, 'profile')
+  await dragView(315)
+  await snap(page, 'reverse')
+  await checkReverse(page)
+  await page.locator('#farther').click()
+  await walk('ArrowRight', 7)
+  await press('Escape')
+  await tick(2)
+  assert.equal(await page.locator('#title').innerText(), 'Painter’s view')
+  assert(await page.locator('#lens').isHidden())
+  await press('o')
+  await tick(1)
+  assert(await page.locator('#lens').isVisible())
+  await page.locator('#painter').click()
+  await tick(2)
   await checkPortrait(page)
   await walk('w', 10)
   await walk('a', 1)
@@ -211,7 +309,7 @@ try {
   const models = (p) => [
     ...new Set(p.requestList.filter((u) => u.endsWith('.glb')).map((u) => u.split('/').pop())),
   ]
-  assert.deepEqual(models(page), ['portrait.glb'])
+  assert.deepEqual(models(page), ['joconde-3d.glb'])
   await page.close()
   const mobile = await create({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   await snap(mobile, 'mobile')
@@ -221,7 +319,34 @@ try {
   await checkPortrait(mobile)
   await mobile.locator('#language').selectOption('fr')
   assert.equal(await mobile.locator('#title').textContent(), 'Vue du peintre')
-  assert.deepEqual(models(mobile), ['portrait.glb'])
+  assert.deepEqual(models(mobile), ['joconde-3d.glb'])
+  const touch = await mobile.context().newCDPSession(mobile)
+  const gesture = (type, touchPoints) => touch.send('Input.dispatchTouchEvent', { type, touchPoints })
+  await mobile.locator('#orbit').tap()
+  await mobile.waitForSelector('body.orbiting', { state: 'attached' })
+  assert.equal(await mobile.locator('#title').textContent(), 'Vue à 360°')
+  assert(await mobile.locator('#joystick').isHidden())
+  const pair = (distance) => [
+    { id: 1, x: 195 - distance, y: 377 },
+    { id: 2, x: 195 + distance, y: 377 },
+  ]
+  await gesture('touchStart', pair(69))
+  await gesture('touchMove', pair(88))
+  await gesture('touchMove', pair(105))
+  await gesture('touchEnd', [])
+  await snap(mobile, 'orbit-phone')
+  await gesture('touchStart', [{ x: 257, y: 379 }])
+  await gesture('touchMove', [{ x: 51, y: 379 }])
+  await gesture('touchEnd', [])
+  await mobile.locator('#language').selectOption('zh')
+  assert.equal(await mobile.locator('#title').textContent(), '环绕查看')
+  assert.equal(await mobile.locator('#closer').getAttribute('aria-label'), '拉近')
+  await snap(mobile, 'reverse-phone')
+  await checkReverse(mobile)
+  await mobile.locator('#painter').tap()
+  await mobile.waitForSelector('body.orbiting', { state: 'detached' })
+  await mobile.locator('#language').selectOption('fr')
+  await checkPortrait(mobile)
   assert.equal(await mobile.locator('#version').count(), 0)
   await mobile.locator('#help').tap()
   assert.equal(await mobile.locator('#panel-title').innerText(), 'Guide de visite')
@@ -234,10 +359,8 @@ try {
   await mobile.locator('#inspect').tap()
   assert.equal(await mobile.locator('#panel-title').innerText(), 'Who sat for Leonardo?')
   await mobile.locator('#close-panel').tap()
-  const touch = await mobile.context().newCDPSession(mobile)
   const stick = await mobile.locator('#joystick').boundingBox()
   const center = { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 }
-  const gesture = (type, touchPoints) => touch.send('Input.dispatchTouchEvent', { type, touchPoints })
   await gesture('touchStart', [center])
   await gesture('touchMove', [{ ...center, y: center.y - 30 }])
   await mobile.locator('#title').filter({ hasText: 'River valley' }).waitFor({ timeout: 10000 })
@@ -258,11 +381,33 @@ try {
   const copy = await readFile(path, 'utf8')
   assert(copy.includes('globalThis.__PASSAGE_ASSETS__='))
   assert(!copy.includes('data-download='))
-  assert(copy.includes('/world/portrait.glb'))
+  assert(copy.includes('/world/joconde-3d.glb'))
+  assert(!copy.includes('/world/reverse.webp'))
   assert(!/caterina/i.test(copy))
   if (!remote) assert(copy === (await readFile('release/Passage-711.html', 'utf8')))
   await mobile.locator('#close-panel').tap()
   await mobile.close()
+  const direct = await browser.newPage({ viewport: { width: 1180, height: 820 } })
+  direct.on('pageerror', (e) => errors.push(e.message))
+  direct.setDefaultTimeout(remote ? 90000 : 16000)
+  for (const view of ['orbit', 'portrait']) {
+    const link = new URL(url)
+    link.searchParams.set('view', view)
+    link.searchParams.set('lang', 'zh')
+    await direct.goto(link.href)
+    await direct.waitForSelector('body[data-scene=valley]', { state: 'attached' })
+    await direct.waitForSelector('#loading', { state: 'hidden' })
+    assert.equal(await direct.locator('#title').innerText(), view === 'orbit' ? '环绕查看' : '画家视角')
+    if (view === 'orbit') {
+      await snap(direct, 'direct-zh')
+      await direct.locator('#painter').click()
+      await direct.waitForSelector('body.orbiting', { state: 'detached' })
+    }
+    await checkPortrait(direct)
+    await direct.locator('#exit').click()
+    await direct.waitForSelector('body[data-scene=gallery]', { state: 'attached' })
+  }
+  await direct.close()
   assert.deepEqual(errors, [])
   console.log(
     'PASS · three discoveries, both portals, persistence, touch, download, no failed requests',

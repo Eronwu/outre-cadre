@@ -63,7 +63,7 @@ body.valley .shade {
     linear-gradient(#1b150e80, transparent 20%, transparent 65%, #10100993),
     radial-gradient(ellipse 78% 94%, transparent 50%, #20180745);
 }
-/* Keep the painted face and hands clear of the HUD shading. The camera
+/* Keep the sculpted face and hands clear of the HUD shading. The camera
    fits a 960 × 1431 panel by width on phones and by height on desktops. */
 body.valley.seated .shade {
   background:
@@ -857,5 +857,33 @@ progress::-webkit-progress-value {
   }
   #subtitle {
     font-size: 12px;
+  }
+}
+
+#lens {
+  display: grid;
+  gap: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  right: var(--edge);
+}
+.orbiting #joystick,
+.orbiting #legend {
+  display: none;
+}
+#orbit svg {
+  color: var(--gold);
+}
+@media (max-width: 430px) {
+  #world-nav button {
+    padding-inline: 10px;
+    gap: 5px;
+  }
+  #world-nav {
+    max-width: calc(100vw - 2 * var(--edge));
+    flex-wrap: wrap;
+  }
+  #lens {
+    right: 13px;
   }
 }

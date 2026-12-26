@@ -4,25 +4,34 @@
 
 Walk into Leonardo’s *Mona Lisa* from Room 711 at the Louvre. Begin at the painter’s seat. Look back through the frame at Veronese’s *The Wedding Feast at Cana*, then follow the path down to the stone bridge. Three notes are hidden along the way.
 
-![View from the easel with the original portrait, the terrace and the valley](docs/screens/arrival.jpg)
+![A seated 3D reconstruction viewed from the easel, with the valley behind her](docs/screens/arrival.jpg)
 
-This is a free, independent art project with no ads, sponsorship or affiliation with the Musée du Louvre. The room is an approximation. The valley, sitter’s back, seat and story are artistic interpretations. [Art and software credits](docs/SOURCES.md) · [Rights and scope](docs/RIGHTS.md) · [ImageGen prompts](docs/PROMPTS.md)
+This is a free, independent art project with no ads, sponsorship or affiliation with the Musée du Louvre. The room is an approximation. The sitter, seat, valley and unsigned letter are artistic interpretations. [Art and software credits](docs/SOURCES.md) · [Rights and scope](docs/RIGHTS.md) · [ImageGen prompts](docs/PROMPTS.md)
 
 ## Visit
 
 Use **Step inside** or walk straight ahead. Select **Stand and explore** to step around the sitter. Approach the easel, compass and sealed letter for a historical note, a close look at the painting and an original fictional story. Choose **Painter’s view** to return to the initial composition, or **Back to the gallery** to leave.
 
-The same seated figure remains in the scene throughout your visit. Her face, hands, clothing and veil use the painting itself as a texture. At the painter’s seat they line up with Leonardo’s composition. Walk around the chair to see an imagined view of the back of her veil and dress. The sitter is still.
+From [**Painter’s view**](https://eronwu.github.io/outre-cadre/?view=portrait), choose [**View in 3D**](https://eronwu.github.io/outre-cadre/?view=orbit). Drag to orbit the chair. Scroll, pinch or use the zoom buttons to look closer at the eyelids, crossed fingers and folds of the veil. Press **O** or **Esc** to return to the easel. Only the camera moves around the still figure.
+
+| At the easel and in the studio | Behind the sitter |
+| --- | --- |
+| ![Detail of the original painting on the left and the Blender sculpture on the right](docs/screens/comparison.jpg) | ![View behind the sitter in the game](docs/screens/reverse.jpg) |
+
+The comparison shows a detail from Leonardo’s panel on the left and the game’s sculpture on the right, viewed from the same position. The tests check the position of the eyes and the composition. A single painting leaves the exact depth of the face, the profile, the hair at the back and the folds on the far side open to interpretation.
 
 | Control | Action |
 | --- | --- |
 | WASD, physical ZQSD on AZERTY, or arrow keys | Walk |
 | Shift | Walk faster |
+| O at the easel | Start or end inspection |
+| Drag or left and right arrows during inspection | Circle the chair |
+| Scroll, pinch, + / − or up and down arrows during inspection | Zoom |
 | Drag the scene | Look around |
 | E or Enter | Enter, rise, read or return through the frame |
 | T | Switch between the portrait, the room and Veronese’s painting |
 | J, H, F | Field notes, guide, full screen |
-| Esc or B | Close a note or return to the gallery |
+| Esc or B | Close a note, end inspection or return to the gallery |
 
 On touchscreens use the joystick to move and drag elsewhere to look around. English is the default. Switch between English, French and Simplified Chinese without changing the scene or position. The browser saves your journal and language choice when storage is available.
 
@@ -50,7 +59,7 @@ npm run test:browser
 npm run test:offline
 ```
 
-Browser tests use installed Chrome. To use bundled Chromium, run `npx playwright install chromium` and set `PW_CHANNEL=chromium`. Coverage includes the three languages, the return to the painter’s seat, both passage directions, walking, journal persistence, touch joystick, interrupted loads, download and offline use.
+Browser tests use installed Chrome. To use bundled Chromium, run `npx playwright install chromium` and set `PW_CHANNEL=chromium`. Coverage includes the three languages, comparison with the painting, orbiting, touch zoom, the return to the painter’s seat, both passage directions, walking, journal persistence, touch joystick, interrupted loads, download and offline use.
 
 To check an actual deployment and the file downloaded by that visit, run the following.
 
@@ -62,12 +71,13 @@ PASSAGE_HTML=test-results/online/Passage-711.html npm run test:offline
 ## How the world is built
 
 - **Museum.** One scene unit represents one metre. The two main paintings use their catalogue dimensions. The room, side walls, lighting, position of other paintings and case are estimates from references. Only the *Mona Lisa* can be entered in this chapter.
-- **Portrait.** Depth Anything V2 Small supplies the panel’s relative depth. The portal uses it during the transition. A separate Blender mesh aligns the painted front to the easel camera, with independent geometry for the other side, a pleated skirt and a walnut chair. The registration test measures the projection of the front vertices in source pixels. It says nothing about the historical accuracy of the unseen surfaces.
+- **Painting and portal.** Depth Anything V2 Small supplies a relative depth field for the transition through the painting. The gallery and portal use the reproduction of Leonardo’s panel.
+- **Sculpture.** Blender fits a subdivided head to landmarks measured on the painting, then shapes the eyelids, nose, smile and jaw in three dimensions. The eyes, lashes, hair, veil, clothes, hands and chair have their own geometry. Pigments live on vertices. Blender traces short shadow rays between nearby surfaces. The game shades the sculpture from its normals, with finer grain and highlights along the locks of hair. The [editable GLB](public/world/joconde-3d.glb) contains no images or texture coordinates. The same figure stays in the world when you walk away from the easel.
 - **Valley.** DA360 Small estimates depth from a painted panorama. An adapted WorldGen projection bakes 512 × 256 world-space vertices. Three.js and three-mesh-bvh handle terrain, collisions, buildings, water, vegetation and the bridge. The playable area has a radius of about 32 metres. The distant mountains are scenery. This is offline reconstruction with real-time rendering. There is no live generation, API key, paid inference or model download during play.
 
 ### Optional model builds
 
-The committed meshes, textures and depth outputs are sufficient for the game. Authoring uses Git, curl, uv and Python 3.11. Tested on Apple silicon. The depth step fetches two pinned checkpoints of about 100 MB each, checks SHA-256 and runs on CPU. The figure step uses an isolated Blender 4.5 LTS Python environment. It can run independently with the committed depth files.
+The committed meshes, textures and depth outputs are sufficient for the game. Authoring uses Git, curl, uv and Python 3.11. Tested on Apple silicon. The depth step fetches two pinned checkpoints of about 100 MB each, checks SHA-256 and runs on CPU. The figure step uses an isolated Blender 4.5 LTS Python environment and the neutral cages in `tools/anatomy.npz`. Run it independently of the depth step.
 
 ```sh
 ./tools/rebuild.sh
@@ -75,6 +85,6 @@ The committed meshes, textures and depth outputs are sufficient for the game. Au
 npm test
 ```
 
-The Blender project is saved as `release/La-Joconde.blend` with packed images. The viewer connects the material slots in `public/world/portrait.glb` to local WebP textures. The GPL-3.0-or-later notice applies to the Blender scripts listed in [Rights and scope](docs/RIGHTS.md).
+The figure build writes the self-contained Blender scene to `release/La-Joconde.blend` and the uncompressed mesh to `public/world/joconde-3d.glb`. Render the easel camera in Blender with **F12**. The translucent veil is hidden in the solid viewport so you can inspect the hair. It is visible in the render and the game. The web build uses meshoptimizer for both the Pages site and the single-file edition. It decodes the result and checks each vertex attribute and triangle against the source before packaging. The GPL-3.0-or-later notice applies to the Blender scripts listed in [Rights and scope](docs/RIGHTS.md).
 
 The upstream DA360 constructor may report that its separate pretraining file is missing. The reconstruction then loads the complete checkpoint and fails if a required parameter is absent.
