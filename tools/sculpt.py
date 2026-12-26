@@ -247,12 +247,16 @@ def eyelashes(sign, label):
     root = np.column_stack((x * sign, -d, h))
     root[:, 1] -= 0.3 * sign
     length = (
-        (1.44 + 1.8 * ease(21, 36, x)) * (1.0 - 0.54 * ease(40, 46, x)) * rng.uniform(0.76, 1.13, count)
+        (1.44 + 1.8 * ease(21, 36, x))
+        * (1.0 - 0.54 * ease(40, 46, x))
+        * rng.uniform(0.76, 1.13, count)
     )
     t = np.linspace(0, 1, 6)[None, :]
     q = (0.053 + 0.87 * ease(31, 48, x) + rng.uniform(-0.15, 0.15, count))[:, None]
     reach = length[:, None] * t
-    direction = np.stack([q * sign * reach, -reach + 0.22 * t * reach, (-0.16 + 0.58 * t) * reach], -1)
+    direction = np.stack(
+        [q * sign * reach, -reach + 0.22 * t * reach, (-0.16 + 0.58 * t) * reach], -1
+    )
     profile = root[:, None] + direction
     a = np.arange(4)[None, None, :] * np.pi / 2
     r = (0.095 + 0.02 * np.sin(x[:, None])) * (1.0 - 0.93 * t)
@@ -285,19 +289,23 @@ def eyes(sign):
     part("Sclère" + label, fit_face(sphere), fs, "Sclera", rgb)
     # A curved iris and pupil over the globe, directed at the painter.
     # The gaze is fixed. No billboards or viewer-facing discs.
-    normal = unit(np.array([-0.027 - sign * 0.053, -1.0, 0.072]))
+    normal = unit(np.array([-0.001 - sign * 0.070, -1.0, 0.071]))
     right = unit(np.cross([0.0, 0.0, 1.0], normal))
     up = unit(np.cross(normal, right))
     a = np.arange(68)[None, :] * 2 * np.pi / 68
-    radius = np.array([0.07, 1.5, 2.5, 2.8, 3, 3.4, 4.1, 4.7, 5.45, 5.88, 6.13, 6.34, 6.41])[:, None]
-    rr = radius * 0.91
+    radius = np.array([0.07, 1.5, 2.5, 2.8, 3, 3.4, 4.1, 4.7, 5.45, 5.88, 6.13, 6.34, 6.41])[
+        :, None
+    ]
+    rr = radius * (0.900 + sign * 0.008)
     depth = np.sqrt(r * r - rr**2) + 0.083 + 0.19 * (1 - radius / 6.42) ** 2
     cap = (
         centre
         + normal * depth[..., None]
         + rr[..., None] * (np.cos(a)[..., None] * right + np.sin(a)[..., None] * up)
     )
-    fibres = 0.68 + 0.09 * np.cos(18 * a + radius * 0.6) + 0.09 * np.sin(31 * a) + 0.09 * np.cos(7 * a)
+    fibres = (
+        0.68 + 0.09 * np.cos(18 * a + radius * 0.6) + 0.09 * np.sin(31 * a) + 0.09 * np.cos(7 * a)
+    )
     iris = mix([100, 55, 27], [142, 84, 39], ease(1536, 1529, cap[..., 2]))
     iris = mix(iris, [87, 47, 25], 0.71 * ease(5.6, 6.4, radius))
     iris = mix(iris, [47, 23, 10], 0.74 * ease(3.2, 2.17, radius))
@@ -321,7 +329,10 @@ def face():
     row, col = link.T
     den = np.maximum(np.bincount(row, minlength=len(v)), 1)
     weight = (
-        (0.41 + 0.33 * ease(11, 25, a)) * ease(1517, 1504, h) * ease(1400, 1425, h) * ease(54, 110, -y)
+        (0.41 + 0.33 * ease(11, 25, a))
+        * ease(1517, 1504, h)
+        * ease(1400, 1425, h)
+        * ease(54, 110, -y)
     )
     weight *= 1.0 - 0.78 * ease(27, 16, a) * ease(9, 1, abs(h - 1467))
     for _ in range(23):
@@ -414,7 +425,9 @@ def face():
     p[:, 2] += 2.76 * mouth * np.exp(-(((a - 22.8) / 6) ** 2))
     p[:, 1] += 1.5 * ease(45, 101, -y) * ease(1453, 1418, h) * ease(1390, 1420, h)
     p[:, 2] -= 3.66 * np.exp(-(((h - 1438) / 24) ** 2)) * ease(65, 121, -y)
-    relax = ease(128, 145, -y) * ease(12, 26, a) * ease(40, 25, a) * np.exp(-(((h - 1466) / 7.7) ** 2))
+    relax = (
+        ease(128, 145, -y) * ease(12, 26, a) * ease(40, 25, a) * np.exp(-(((h - 1466) / 7.7) ** 2))
+    )
     for _ in range(11):
         mean = np.stack([np.bincount(row, weights=c[col], minlength=len(v)) / den for c in p.T], 1)
         p += (0.71 * relax[:, None]) * (mean - p)
@@ -479,7 +492,9 @@ def face():
         x,
     )[:, 0]
     p[:, 1] += pull * np.exp(-(((h - 1466) / 10.9) ** 2)) * ease(123, 139, -y)
-    p[:, 2] += 0.77 * np.exp(-(((h - 1462) / 5.1) ** 2) - ((x + 4.5) / 11.2) ** 2) * ease(138, 152, -y)
+    p[:, 2] += (
+        0.77 * np.exp(-(((h - 1462) / 5.1) ** 2) - ((x + 4.5) / 11.2) ** 2) * ease(138, 152, -y)
+    )
     p[:, 0] -= 15.2 * ease(-11, -65, x) * ease(1394, 1326, h) * ease(1245, 1311, h)
     # In profile the tip has a short turn beneath it. Blend the alae into
     # the cheek and soften the transition from the bridge to the eyebrows.
@@ -498,7 +513,9 @@ def face():
         + 1.38 * np.exp(-(((h - 1465) / 11.5) ** 2))
         + 2.35 * np.exp(-(((h - 1437) / 18.4) ** 2))
     )
-    p[:, 2] += 3.94 * ease(74, 120, -y) * np.exp(-(((a - 31.0) / 12.4) ** 2) - ((h - 1455) / 27.2) ** 2)
+    p[:, 2] += (
+        3.94 * ease(74, 120, -y) * np.exp(-(((a - 31.0) / 12.4) ** 2) - ((h - 1455) / 27.2) ** 2)
+    )
     # Fair broad areas of the jaw and the side of the neck. The lips,
     # ear, front of the chin and lower eyelid do not participate.
     below = ease(1484, 1433, h) * ease(1334, 1391, h)
@@ -512,12 +529,25 @@ def face():
     p[:, 0] += (
         np.sign(x)
         * jaw
-        * (4.1 * np.exp(-(((h - 1454.0) / 17.0) ** 2)) - 1.8 * np.exp(-(((h - 1485.0) / 15.0) ** 2)))
+        * (
+            4.1 * np.exp(-(((h - 1454.0) / 17.0) ** 2))
+            - 1.8 * np.exp(-(((h - 1485.0) / 15.0) ** 2))
+        )
     )
     p[:, 2] += 2.6 * jaw * np.exp(-(((h - 1453.0) / 26.0) ** 2))
     p[:, 1] += (
-        1.7 * ease(1418.0, 1431.0, h) * ease(1453.0, 1434.0, h) * ease(75, 121, -y) * ease(37, 17, a)
+        1.7
+        * ease(1418.0, 1431.0, h)
+        * ease(1453.0, 1434.0, h)
+        * ease(75, 121, -y)
+        * ease(37, 17, a)
     )
+    # The outer corners turn gently up into shadow. Keep both eyes
+    # asymmetrical, with a shallower roll over the farther eye.
+    p[:, 1] -= 0.22 * band * upper_edge * ease(-22, -35, x)
+    p[:, 1] -= 0.53 * band * upper_edge * ease(30, 43, x)
+    p[:, 1] += 0.17 * band * upper_edge * ease(37, 28, a)
+    p[:, 2] += 0.21 * band * upper_edge * ease(31, 44, x)
     obj = part("Visage • head and neck", p, f, "Carnation", flesh(v))
     for sign in [-1, 1]:
         eyes(sign)
@@ -540,7 +570,7 @@ def hair(head):
         [206, 480, 114, 139, 58],
         [225, 478, 128, 155, 59],
         [244, 478, 139, 169, 60],
-        [275, 475, 150, 177, 57],
+        [275, 474, 150, 177, 57],
         [311, 473, 160, 183, 52],
         [344, 475, 166, 187, 51],
         [377, 473, 170, 187, 46],
@@ -560,10 +590,10 @@ def hair(head):
     # can move the rim from the brow all the way past the ear.
     rim = [
         [-np.pi, 732],
-        [-2.7, 704],
-        [-2.1, 686],
-        [-1.64, 682],
-        [-1.4, 664],
+        [-2.7, 716],
+        [-2.1, 712],
+        [-1.64, 709],
+        [-1.4, 671],
         [-1.04, 645],
         [-1.01, 516],
         [-1.005, 420],
@@ -574,11 +604,11 @@ def hair(head):
         [-0.42, 229],
         [-0.254, 229],
         [0.06, 239],
-        [0.164, 251],
+        [0.164, 249],
         [0.284, 258],
-        [0.394, 288],
-        [0.429, 350],
-        [0.461, 404],
+        [0.390, 288],
+        [0.417, 350],
+        [0.452, 404],
         [0.513, 493],
         [0.608, 638],
         [0.74, 705],
@@ -614,7 +644,7 @@ def hair(head):
     dx = (rx + ridge) * np.sin(a) + flow * 5 * np.sin(yy * 0.046 + a * 3)
     dx -= ease(66, 174, dx) * ease(247, 434, yy) * 15.5
     dz = (rz + ridge) * np.cos(a) + flow * 6 * np.sin(a * 6 + yy * 0.034)
-    dz -= ease(560, 735, yy) * ease(-0.02, -0.75, np.cos(a)) * 36
+    dz -= ease(579, 719, yy) * ease(-0.02, -0.75, np.cos(a)) * 24
     dz -= ease(400, 577, yy) * ease(-0.49, -1.22, np.sin(a)) * ease(0, 100, dz) * 55
     dz += ease(398, 610, yy) * ease(0.3, 0.76, np.sin(a)) * ease(0, 90, dz) * 34
     # Widen the part above the temples and turn the veil inward at the jaw.
@@ -622,7 +652,13 @@ def hair(head):
     dx += opening * (20 * ease(0, 62, dx) - 8 * ease(-30, -97, dx))
     dx += 4 * ease(371, 471, yy) * ease(696, 533, yy) * ease(-40, -103, dx)
     dx -= 6.9 * ease(379, 494, yy) * ease(666, 516, yy) * ease(14, 67, dx) * ease(148, 227, cz + dz)
-    dx += 12.2 * ease(-19, -125, dx) * ease(369, 532, yy) * ease(768, 604, yy) * ease(41, 119, dz + cz)
+    dx += (
+        12.2
+        * ease(-19, -125, dx)
+        * ease(369, 532, yy)
+        * ease(768, 604, yy)
+        * ease(41, 119, dz + cz)
+    )
     # The left bunch is tucked back beside the far eye.
     dx += 5.9 * ease(-92, -166, dx) * np.exp(-(((yy - 333.0) / 62.0) ** 2))
     dx += 7.3 * ease(12, 68, dx) * np.exp(-(((yy - 564) / 69) ** 2)) * ease(52, 141, cz + dz)
@@ -637,12 +673,33 @@ def hair(head):
         8.2 * np.exp(-(((yy - 375.0) / 37.0) ** 2)) + 4.6 * np.exp(-(((yy - 235.0) / 26.0) ** 2))
     )
     dx += 11.7 * ease(4, 61, dx) * ease(395, 555, yy) * ease(784, 689, yy) * ease(39, 132, cz + dz)
+    # A narrow silk edge falls with the far cheek, then turns
+    # towards the neck. Open the inner edge around the near temple.
+    dx += 5.5 * np.exp(-(((yy - 366) / 62) ** 2)) * ease(-52, -118, dx) * ease(72, 125, cz + dz)
+    dx += 2.1 * np.exp(-(((yy - 362) / 81) ** 2)) * ease(21, 84, dx) * ease(63, 133, cz + dz)
+    dx += 3.5 * ease(-81, -158, dx) * ease(342, 477, yy) * ease(632, 543, yy)
+    dx -= ease(-87, -144, dx) * (
+        -4.8 * np.exp(-(((yy - 268) / 26) ** 2)) + 5.6 * np.exp(-(((yy - 570) / 64) ** 2))
+    )
+    dx -= 3.2 * ease(100, 152, dx) * np.exp(-(((yy - 327) / 91) ** 2))
+    dx += ease(-78, -125, dx) * (
+        2.8 * np.exp(-(((yy - 249) / 25) ** 2)) - 6.1 * np.exp(-(((yy - 317) / 24) ** 2))
+    )
+    dx -= 7.9 * ease(-92, -161, dx) * np.exp(-(((yy - 545) / 54) ** 2))
+    # Soften the wave above the near temple.
+    dx -= 4.75 * ease(72, 154, dx) * np.exp(-(((yy - 350) / 30) ** 2))
+    # Cover the bend from the nape to the farther shoulder. The torso
+    # turns under this side of the veil while the head remains upright.
+    back = ease(-0.28, -0.57, np.cos(a)) * ease(-0.86, -0.61, np.cos(a))
+    dz -= 26.8 * back * ease(-51, -127, dx) * ease(504, 639, yy)
     # Seat the hairline on the actual brow and temples. Solve against the
     # sculpt rather than letting the rounded lip hang above the forehead.
     skull = BVHTree.FromPolygons(head[0].tolist(), head[1])
     fit = ease(316, 265, yy) * ease(108, 155, cz + dz) * ease(174, 233, yy)
     for j, i in zip(*np.where(fit > 0.001), strict=True):
-        hit = skull.ray_cast((float(cx[j, i] + dx[j, i]), float(yy[j, i]), 310.0), (0.0, 0.0, -1.0))[0]
+        hit = skull.ray_cast(
+            (float(cx[j, i] + dx[j, i]), float(yy[j, i]), 310.0), (0.0, 0.0, -1.0)
+        )[0]
         if hit is not None:
             diff = hit.z + 1.15 + 0.15 * (limit[0, i] - yy[j, i]) - (cz[j, i] + dz[j, i])
             dz[j, i] += fit[j, i] * np.clip(diff, -40.0, 6.0)
@@ -743,7 +800,9 @@ def comb(surface, angles, lock, skull):
             t = np.linspace(0, 1, 40)
             scale = np.sin(t * np.pi)
             d = unit(
-                (1.0 - t[:, None]) * root + t[:, None] * last + scale[:, None] * (0.18 + 0.29 * u) * up
+                (1.0 - t[:, None]) * root
+                + t[:, None] * last
+                + scale[:, None] * (0.18 + 0.29 * u) * up
             )
             phi = np.arctan2(d[:, 0], d[:, 2])
             phi += 0.063 * np.sin(t * 8.0 + 2 * b) * scale + 0.018 * np.sin(16 * t + 2 * i)
@@ -770,7 +829,12 @@ def comb(surface, angles, lock, skull):
             u = meridian(angles, a)
             start = np.interp(u, np.arange(ncols), surface[-1, :, 1])
             wisps = rng.uniform(3.2, 10.3) + 2.6 * np.cos(i * 0.211)
-            h = start + wisps - t * (wisps + 12.4 + rng.random() * 14) + 0.7 * np.sin(10 * t + 3 * a)
+            h = (
+                start
+                + wisps
+                - t * (wisps + 12.4 + rng.random() * 14)
+                + 0.7 * np.sin(10 * t + 3 * a)
+            )
             path = np.array([on_scalp(an, v) for an, v in zip(phi, h, strict=True)])
             path[:, 1] = h
             for j, p in enumerate(path):
@@ -781,7 +845,13 @@ def comb(surface, angles, lock, skull):
             for _ in range(2):
                 path[1:-1] = 0.27 * (path[2:] + path[:-2]) + 0.46 * path[1:-1]
             lock(
-                path, 0.112 + 0.184 * rng.random(), [0, 0, 1], i, 1.06 + 0.67 * rng.random(), 0.42, True
+                path,
+                0.112 + 0.184 * rng.random(),
+                [0, 0, 1],
+                i,
+                1.06 + 0.67 * rng.random(),
+                0.42,
+                True,
             )
 
 
@@ -837,7 +907,7 @@ def ringlets(surface, angles, skull):
         theta = np.array([np.sin(a), 0, np.cos(a)])
         across = np.array([np.cos(a), 0, -np.sin(a)])
         back = ease(-0.15, -0.81, theta[2])
-        stop = vtx[-1, 1] + 26 + back * 41 + 36 * np.sin(i * 1.78)
+        stop = vtx[-1, 1] + 28 + back * 42 + 29 * np.sin(i * 1.78)
         samples = np.linspace(start, stop, 44)
         path = curve(vtx[:, [1, 0, 1, 2]], samples)
         path[:, 1] = samples
@@ -846,7 +916,8 @@ def ringlets(surface, angles, skull):
         off = -3 + (0.52 + 0.48 * np.sin(i * 3.609)) * 6 + curl * 2.5
         off += np.cos(samples * 0.06 + i * 1.67) * curl * 4.3
         off -= 8 * (1 - ease(218, 379, samples))
-        off += ease(523, 751, samples) * back * 16.5
+        # The nape follows the tilt of the shoulder instead of fanning out.
+        off -= ease(547, 771, samples) * back * 4.7
         path += theta[None, :] * off[:, None]
         path += across[None, :] * (wave * (2 + curl * 7) + 5 * np.sin(i + samples * 0.02))[:, None]
         width = 8.5 + 3.25 * np.sin(i * 3.6) + back * 1.14
@@ -863,17 +934,17 @@ def ringlets(surface, angles, skull):
     for sign in [-1, 1]:
         guides = (
             [
-                [229, 382, 147],
-                [285, 349, 154],
+                [226, 382, 147],
+                [285, 348, 154],
                 [339, 338, 158],
                 [421, 334, 152],
                 [482, 348, 143],
                 [526, 351, 132],
-                [568, 371, 144],
-                [612, 360, 151],
-                [651, 343, 159],
-                [695, 329, 182],
-                [756, 298, 192],
+                [568, 371, 132],
+                [612, 361, 122],
+                [651, 343, 115],
+                [695, 331, 107],
+                [756, 311, 119],
             ]
             if sign < 0
             else [
@@ -883,13 +954,13 @@ def ringlets(surface, angles, skull):
                 [408, 554, 189],
                 [489, 544, 181],
                 [576, 560, 183],
-                [636, 574, 184],
-                [714, 560, 233],
-                [758, 636, 207],
+                [636, 574, 171],
+                [714, 560, 189],
+                [758, 638, 182],
             ]
         )
         for i in range(9):
-            stop = (747 if sign < 0 else 725) + 24 * np.cos(i * 2.7) - i * 5
+            stop = (761 if sign < 0 else 734) + 24 * np.cos(i * 2.7) - i * 5
             y = np.linspace(233 + i * 7, stop, 52)
             x, z = curve(guides, y, False).T
             c = ease(317, 547, y)
@@ -904,9 +975,16 @@ def ringlets(surface, angles, skull):
                 x += (1.5 + 0.88 * i) * np.exp(-(((y - 345.0) / 43.0) ** 2))
             if sign > 0:
                 x += (13 + 3 * np.cos(i)) * ease(390, 558, y) * ease(775, 680, y)
-            # Anchor the tendrils at the temples so the roots meet the main mass.
+                x += (19.4 + 1.07 * i) * ease(517, 624, y) * ease(748, 679, y)
+            x += (6.1 if sign < 0 else 3.4) * np.exp(-(((y - 373.0) / 78.0) ** 2))
             if sign < 0:
-                x += ease(370, 274, y) * i * 1.76
+                x += (21.7 - 1.16 * i) * ease(468, 538, y) * ease(665, 565, y)
+                x += (20.3 - 0.66 * i) * ease(582, 658, y) * ease(761, 716, y)
+                # Draw the ends in against the sloping collar. Only the
+                # tips reach the binding, with the curls above hanging free.
+                z += (0.29 * (x - 335) + 3.0 * np.cos(wave)) * ease(525, 696, y)
+                # Anchor the roots at the temple.
+                x += ease(370, 274, y) * i * 1.76 + 7.6 * ease(224, 274, y) * ease(319, 280, y)
                 z -= ease(376, 253, y) * i * 1.7
                 x += 4.9 * ease(293, 414, y) * ease(666, 489, y)
                 z += 7.6 * ease(290, 376, y) * ease(537, 441, y)
@@ -976,6 +1054,24 @@ def ringlets(surface, angles, skull):
             0.52,
             True,
         )
+    # A short lock folds behind the cheek. It runs back from the
+    # temple to the hollow below the ear, then rests on the shoulder.
+    for i in range(7):
+        y = np.linspace(361 + 5.7 * i, 683 + 16 * np.cos(2.43 * i), 43)
+        wave = np.cos(0.052 * y + 0.82 * i)
+        x, z = curve(
+            [[354, 344, 109], [439, 340, 113], [517, 351, 112], [599, 356, 100], [684, 321, 72]], y
+        ).T
+        x += 5.1 * wave - i * 3.7
+        z += (8.6 - 1.53 * i) * np.sin(0.043 * y + 1.17 * i) + 1.4 * i
+        lock(
+            np.column_stack((x, y, z)),
+            8.1 + 1.32 * np.sin(i * 1.72),
+            [0, 0, 1],
+            i + 0.12,
+            0.81 + 0.17 * np.sin(i),
+            0.68,
+        )
     # Loose curls close the hollow just below the far ear. They start
     # behind the tendrils and turn back towards the nape at the collar.
     for i in range(6):
@@ -1002,7 +1098,7 @@ def ringlets(surface, angles, skull):
                 z = 120.0 - 2.64 * i + 4 * curl + drift * 2.1 * i
             else:
                 x = 578.0 + 3.46 * i + (4.2 + 4.4 * t) * curl - 20.4 * t
-                z = 182.0 + 1.36 * i + 4.8 * curl + 34 * drift - 48 * ease(709, 769, y)
+                z = 178.0 + 1.14 * i + 4.8 * curl + 7 * drift - 24 * ease(716, 762, y)
             lock(
                 np.column_stack((x, y, z)),
                 0.84 + 0.4 * np.sin(i * 0.78),
@@ -1023,7 +1119,7 @@ def ringlets(surface, angles, skull):
             + wave * (3.0 + 3.4 * flow)
             - 26 * ease(655, 786, y)
         )
-        z = 151.0 + flow * (65.0 + 1.7 * i) + wave * 4.48 - 88 * ease(719, 794, y)
+        z = 151.0 + flow * (38.0 + 1.4 * i) + wave * 4.48 - 62 * ease(719, 794, y)
         lock(
             np.column_stack((x, y, z)),
             6.7 + 1.8 * np.cos(0.93 * i),
@@ -1069,7 +1165,11 @@ def ringlets(surface, angles, skull):
             True,
         )
     locks = part(
-        "Boucles • layered locks", np.concatenate(vertices), faces, "Chevelure", np.concatenate(tones)
+        "Boucles • layered locks",
+        np.concatenate(vertices),
+        faces,
+        "Chevelure",
+        np.concatenate(tones),
     )
     flow = locks.data.attributes.new("_fibre", "FLOAT", "POINT")
     flow.data.foreach_set("value", np.concatenate(fibre).astype("f"))
@@ -1133,7 +1233,9 @@ def left_fingers(flat, x, y, reach, rest):
         local_y = y[active] - centre
         full = 0.87 + 0.18 * ease(0.36, 0.87, t)
         posed = (
-            axis + across * (1.76 * local_x * full)[:, None] + normal * (1.57 * local_y * full)[:, None]
+            axis
+            + across * (1.76 * local_x * full)[:, None]
+            + normal * (1.57 * local_y * full)[:, None]
         )
         w = ease(113, 144, r)[:, None]
         flat[active] += w * (posed - flat[active])
@@ -1145,65 +1247,65 @@ def settle_fingers(p, u, v, d, x, reach, thumb, rest, top):
     # the wrist and chair. Weights widen at the root to include the web.
     # Each row gives the length along a digit, then offsets along X, Y, Z.
     upper = [
-        [[75, 0, 0, 0], [98, 0, -7, -5], [122, 5, -14, 1], [144, 9, -6, 13], [166, 2, 4, 10]],
+        [[75, 0, 0, 0], [98, 0, -7, -5], [122, 7, -12, 4], [144, 9, -3, 2], [166, 11, 8, -2]],
         [
             [74, 0, 0, 0],
             [103, 0, 1, 1],
-            [122, 1, 2, 4],
-            [145, -4.5, 3.5, 7],
-            [182, -2, -6.4, 4],
-            [192, 1, -4, -6],
+            [122, 1, 4, 6],
+            [145, -4.5, 10.5, 6],
+            [182, -3, -3.4, -1],
+            [192, 1, -2, -13],
         ],
         [
             [72, 0, 0, 0],
             [110, -2, 4, 4],
-            [134, -3, 8, 2],
-            [165, -5, 5, -8],
-            [194, -4, 0, -12],
-            [206, -1, 2, -10],
+            [134, -2, 11, 4],
+            [165, -4, 10, -4],
+            [194, -3, 5, -12],
+            [206, 1, 11, -10],
         ],
         [
             [69, 0, 0, 0],
-            [94, 1, 1, 0],
-            [117, -3, 8, -3],
-            [142, -5, 9, -7],
-            [172, -4, 11, -15],
-            [188, -5, 5, -14],
+            [94, 2, -1, 1],
+            [117, -2, 8, -3],
+            [142, -4, 7, -7],
+            [172, -1, 9, -15],
+            [188, -1, -1, -15],
         ],
     ]
     lower = [
         [
             [87, 0, 0, 0],
             [108, -1, 0, 0],
-            [122, -5.7, -2.8, 2],
-            [137, -3, -16, 0],
-            [157, 8, -16, 3],
-            [165, 8, -19, 7],
+            [122, -5.7, -3.8, 2],
+            [137, -8, -7, 3],
+            [157, -7, 8, 2],
+            [165, -5, 6, 8],
         ],
         [
             [78, 0, 0, 0],
             [105, 0, 0, 0],
-            [126, 4, 2.7, 10.1],
-            [142, 4, 0, 10],
-            [158, 3, 2, 4],
-            [174, 1, 1, 2],
-            [191, 0, -2, 1],
+            [126, 7, 2.7, 14.1],
+            [142, 10, 0, 12],
+            [158, 13, 5, 7],
+            [174, 6, 3, -3],
+            [191, 1, -2, -5],
         ],
         [
             [79, 0, 0, 0],
             [109, -1, -1, 1],
-            [129, 1.5, 1, 0],
-            [152, 10, 9, 5],
-            [180, 5, 4, 4],
-            [204, 7, 1, 6],
+            [129, 3.5, 4, 4],
+            [152, 10, 16, 9],
+            [180, 4, 11, 8],
+            [204, 5, 4, 1],
         ],
         [
             [88, 0, 0, 0],
             [110, -3, 2, 0],
-            [134, 1, 5, -2],
-            [153, 9, 6, 9],
-            [175, 8, 7, 17],
-            [187, 2, 5, 17],
+            [134, 0, 7, -7],
+            [153, 12, 13, 2],
+            [175, 11, 14, 9],
+            [187, -1, 6, 10],
         ],
     ]
     dx = x[:, None] - rest
@@ -1215,7 +1317,7 @@ def settle_fingers(p, u, v, d, x, reach, thumb, rest, top):
         delta += curve(table, reach) * weights[:, i : i + 1]
     delta *= 1 - thumb[:, None]
     if top:
-        delta += thumb[:, None] * ease(40, 90, reach)[:, None] * [-3, -3, -8]
+        delta += thumb[:, None] * ease(40, 90, reach)[:, None] * [-3, 0, -11]
         delta[:, 2] -= 13.35 * ease(7, 53, reach) + 5.4 * ease(106, 182, reach)
     else:
         # Follow the crease between the last two fingers into the knuckle.
@@ -1231,6 +1333,27 @@ def settle_fingers(p, u, v, d, x, reach, thumb, rest, top):
             * ease(536, 497, d)
         )
         delta[:, 1] += 3.06 * ease(1241, 1260, v) * ease(295, 340, u) * ease(420, 376, u)
+    if top:
+        delta[:, 1] += thumb * (
+            13 * ease(39, 79, reach) * ease(113, 80, reach) - 10 * ease(82, 113, reach)
+        )
+        delta[:, 2] += 2 * ease(61, 87, reach) * thumb
+        # The finger pads taper just beyond the last knuckle.
+        last = np.sum(weights * [155, 175, 188, 171], axis=1)
+        fold = ease(last - 8, last + 16, reach) * (1 - thumb)
+        delta[:, 1] += (
+            0.16 * fold * (np.sum(weights * [1255, 1253, 1245, 1207], axis=1) - v - delta[:, 1])
+        )
+
+    else:
+        # The outside knuckle casts a continuous shadow across the index finger.
+        crease = ease(316, 275, u) * ease(1163, 1195, v) * ease(1251, 1212, v)
+        delta[:, 0] -= 3.8 * crease
+        delta[:, 1] -= 4.7 * crease
+        pitch = ease(1237, 1285, v) * ease(312, 275, u)
+        delta[:, 0] += 4.2 * pitch * ease(1323, 1290, v)
+        delta[:, 1] -= 4.0 * pitch
+        delta[:, 2] += 1.9 * pitch
     du, dv, dd = delta.T
     p += lift(u + du, v + dv, d + dd) - lift(u, v, d)
     return p
@@ -1349,7 +1472,9 @@ def hands():
             curl = ease(113, 177, reach + 18 * little) * (1 - thumb)
             d -= curl * (36.1 - 1.7 * index + 11 * little + 5 * (1 - middle) * (1 - little))
             centre = ease(26, 80, reach) * ease(148, 104, reach) * ease(34, -9, across)
-            d += 21 * centre + 8 * ease(10, 50, reach) * ease(107, 63, reach) * ease(18, -24, across)
+            d += 21 * centre + 8 * ease(10, 50, reach) * ease(107, 63, reach) * ease(
+                18, -24, across
+            )
             # The pad near the wrist flattens against the lower knuckle.
             pad = ease(-5, 18, y) * ease(15, -19, x) * ease(10, 41, reach) * ease(97, 63, reach)
             d += 13.5 * pad
@@ -1387,7 +1512,13 @@ def hands():
             v -= 3.7 * thumb * ease(112, 71, reach) * ease(24, 53, reach)
             d += 6.2 * ease(61, 103, reach) * (1.0 - thumb)
             d -= 5.2 * thumb
-            u -= 6.6 * (1.0 - thumb) * ease(30, -25, x) * ease(45, 102, reach) * ease(197, 153, reach)
+            u -= (
+                6.6
+                * (1.0 - thumb)
+                * ease(30, -25, x)
+                * ease(45, 102, reach)
+                * ease(197, 153, reach)
+            )
             v -= 6.8 * ease(118, 165, reach) * ease(35, -23, x)
             u += 5.7 * little * ease(140, 165, reach)
             v -= 3.2 * little * ease(133, 164, reach)
@@ -1420,7 +1551,13 @@ def hands():
             d += 3.4 * ease(365, 462, u) * ease(1213, 1161, v)
             u -= 4.3 * ease(282, 317, u) * ease(426, 361, u) * ease(1208, 1146, v)
             # The extended index curls just below the thumb.
-            u -= 4.8 * ease(1100, 1140, v) * ease(1210, 1162, v) * ease(373, 441, u) * ease(562, 509, u)
+            u -= (
+                4.8
+                * ease(1100, 1140, v)
+                * ease(1210, 1162, v)
+                * ease(373, 441, u)
+                * ease(562, 509, u)
+            )
             v += 3.4 * ease(1057, 1098, v) * ease(1178, 1139, v) * ease(392, 460, u)
             d += 4.2 * ease(344, 432, u) * ease(1211, 1156, v)
             label = "Main droite • upper hand"
@@ -1452,7 +1589,9 @@ def hands():
             # Extend the pads over the polished rail while keeping one
             # row of knuckles. The little finger recedes beneath the ring.
             pillar = ease(95, 162, reach) * (1 - thumb)
-            u -= (11 * little + 5.5 * (1 - middle) * (1 - little) + 2.5 * middle * (1 - index)) * pillar
+            u -= (
+                11 * little + 5.5 * (1 - middle) * (1 - little) + 2.5 * middle * (1 - index)
+            ) * pillar
             d += pillar * (
                 5.8 * middle * (1 - index) + 9.2 * (1 - middle) * (1 - little) - 6.4 * little
             )
@@ -1487,6 +1626,14 @@ def hands():
             )
             p += 0.46 * w[:, None] * (avg - p)
         p = settle_fingers(p, u, v, d, x, reach, thumb, rest, top)
+        if not top:
+            # Fair the knuckles where the lower fingers turn down into the shade.
+            weights = ease(95, 118, reach) * ease(196, 167, reach) * (1 - thumb)
+            for _ in range(9):
+                avg = np.stack(
+                    [np.bincount(row, weights=c[col], minlength=len(p)) / degree for c in p.T], 1
+                )
+                p += 0.37 * weights[:, None] * (avg - p)
         # Delicate creases across the finger joints.
         joint = np.exp(-(((reach - (last - 24)) / 2.6) ** 2)) + np.exp(
             -(((reach - (last - 54)) / 3.6) ** 2)

@@ -123,6 +123,9 @@ async function checkPortrait(page) {
         jaw: difference(373, 446, 149, 77),
         forehead: difference(380, 219, 126, 86),
         hands: difference(265, 1095, 206, 146),
+        lowerFingers: difference(222, 1184, 148, 119),
+        bodice: difference(263, 783, 255, 216),
+        mantle: difference(508, 688, 272, 241),
         eyeContrast: cheeks - eyes,
         hairContrast: cheeks - value(611, 322, 12),
         handContrast: value(346, 1129, 21) - value(442, 1011, 21),
@@ -137,7 +140,10 @@ async function checkPortrait(page) {
       errors.smile < 16 &&
       errors.jaw < 17 &&
       errors.forehead < 16 &&
-      errors.hands < 32 &&
+      errors.hands < 22 &&
+      errors.lowerFingers < 25 &&
+      errors.bodice < 23 &&
+      errors.mantle < 29 &&
       errors.eyeContrast > 80 &&
       errors.hairContrast > 98 &&
       errors.handContrast > 85,

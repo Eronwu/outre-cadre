@@ -61,7 +61,9 @@ def seat():
         elif kind == "post":
             bpy.ops.mesh.primitive_cylinder_add(vertices=18, radius=0.5, depth=1, location=loc)
         else:
-            bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=0.5, location=loc)
+            bpy.ops.mesh.primitive_uv_sphere_add(
+                segments=16, ring_count=10, radius=0.5, location=loc
+            )
         o = bpy.context.object
         o.scale = (width, depth, height)
         bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
@@ -139,7 +141,9 @@ def studio():
     bpy.ops.object.light_add(type="AREA", location=(1.1, -1.53, 1.17))
     bounce = bpy.context.object
     bounce.name = "Loggia fill"
-    bounce.rotation_euler = (Vector((0, 0, 1.2)) - bounce.location).to_track_quat("-Z", "Y").to_euler()
+    bounce.rotation_euler = (
+        (Vector((0, 0, 1.2)) - bounce.location).to_track_quat("-Z", "Y").to_euler()
+    )
     bounce.data.energy = 27.0
     bounce.data.shape = "DISK"
     bounce.data.size = 2.91
@@ -147,7 +151,9 @@ def studio():
     bpy.ops.object.light_add(type="AREA", location=(1.5, 1.69, 2.34))
     rim = bpy.context.object
     rim.name = "Reflected sky"
-    rim.rotation_euler = (Vector((0.0, 0.0, 1.13)) - rim.location).to_track_quat("-Z", "Y").to_euler()
+    rim.rotation_euler = (
+        (Vector((0.0, 0.0, 1.13)) - rim.location).to_track_quat("-Z", "Y").to_euler()
+    )
     rim.data.energy = 31.0
     rim.data.color = (0.73, 0.84, 1.0)
     rim.data.size = 2.4
@@ -706,11 +712,11 @@ def glaze_eyes(p, colour, iris):
         )
         reflected = np.exp(-(((h - np.where(far, 1278.1, 1277.1)) / 2.53) ** 2))
         c += reflect[:, None] * [7, 0, -3] + side[:, None] * [8, 6, 0] - pupil[:, None] * [10, 6, 2]
-        c += reflected[:, None] * [8, 8, 4] + [0.4, 0, 1.2]
+        c += reflected[:, None] * [6.5, 6.5, 3.5] + [0.4, 0, 1.2]
     else:
         side = np.where(far, ease(-49, -65, x), ease(11, -6, x))
         lower = ease(np.where(far, 1283, 1281), np.where(far, 1276, 1274), h)
-        tint = np.where(far[:, None], [68, 63, 30], [99, 96, 38])
+        tint = np.where(far[:, None], [72, 66, 32], [101, 98, 40])
         c = (
             c * [0.21, 0.22, 0.14]
             + [60, 34, 14]
@@ -791,7 +797,9 @@ def shade_study():
 
     # The fine fringe casts a soft, irregular contact shadow on the brow.
     crown = next(obj.data for obj in scene.objects if obj.name.startswith("Coiffure"))
-    hair = BVHTree.FromPolygons([v.co for v in crown.vertices], [p.vertices[:] for p in crown.polygons])
+    hair = BVHTree.FromPolygons(
+        [v.co for v in crown.vertices], [p.vertices[:] for p in crown.polygons]
+    )
     for mesh, points in objects:
         nv = len(points)
         normals = np.empty(nv * 3, np.float32)

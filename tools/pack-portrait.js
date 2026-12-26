@@ -14,11 +14,20 @@ const chunks = []
 let offset = 0
 await Promise.all([encoder.ready, decoder.ready])
 
-// Each Blender stream occupies one tightly packed view. Preserve the
-// original accessors, including all high precision colours and normals.
+// Each Blender stream occupies one tightly packed view. Positions, indices
+// and pigments stay lossless. Only the lighting and strand phase have a
+// precision budget, checked with the same decoder as the browser.
 assert.equal(doc.buffers.length, 1)
 assert.equal(doc.accessors.length, new Set(doc.accessors.map((a) => a.bufferView)).size)
 assert.equal(doc.accessors.length, doc.bufferViews.length)
+const precision = new Map()
+for (const mesh of doc.meshes) {
+  for (const { attributes } of mesh.primitives) {
+    if (attributes.NORMAL != null)
+      precision.set(attributes.NORMAL, { bits: 14, tolerance: 0.000125 })
+    if (attributes._FIBRE != null) precision.set(attributes._FIBRE, { bits: 19, tolerance: 0.001 })
+  }
+}
 const indices = new Set(doc.meshes.flatMap((mesh) => mesh.primitives.map((p) => p.indices)))
 function stream(id) {
   const a = doc.accessors[id]
@@ -86,9 +95,18 @@ for (const [id, a] of doc.accessors.entries()) {
   const source = reordered.get(id) ?? stream(id)
   const stride = source.length / a.count
   const mode = indices.has(id) ? 'TRIANGLES' : 'ATTRIBUTES'
-  const bytes = encoder.encodeGltfBuffer(source, a.count, stride, mode)
+  const budget = precision.get(id)
+  const filter = budget ? 'EXPONENTIAL' : undefined
+  let floats
+  let filtered = source
+  if (budget) {
+    assert.equal(a.componentType, 5126)
+    floats = new Float32Array(source.buffer, source.byteOffset, source.length / 4)
+    filtered = encoder.encodeFilterExp(floats, a.count, stride, budget.bits, 'SharedComponent')
+  }
+  const bytes = encoder.encodeGltfBuffer(filtered, a.count, stride, mode)
   const check = new Uint8Array(source.length)
-  decoder.decodeGltfBuffer(check, a.count, stride, bytes, mode)
+  decoder.decodeGltfBuffer(check, a.count, stride, bytes, mode, filter)
   if (mode === 'TRIANGLES') {
     // Triangle encoding may rotate the three corners but must preserve
     // both the vertices and winding. Check every face before shipping.
@@ -99,6 +117,17 @@ for (const [id, a] of doc.accessors.entries()) {
     for (let i = 0; i < a.count; i += 3) {
       const start = before[i] === after[i] ? 0 : before[i + 1] === after[i] ? 1 : 2
       for (let k = 0; k < 3; k++) assert.equal(after[i + k], before[i + ((start + k) % 3)])
+    }
+  } else if (budget) {
+    const decoded = new Float32Array(check.buffer)
+    for (let i = 0; i < decoded.length; i++) {
+      assert(Math.abs(decoded[i] - floats[i]) <= budget.tolerance, 'Shading precision exceeded')
+    }
+    if (a.type === 'VEC3') {
+      for (let i = 0; i < decoded.length; i += 3) {
+        const length = Math.hypot(decoded[i], decoded[i + 1], decoded[i + 2])
+        assert(Math.abs(length - 1) < 0.00025, 'Non-unit normal')
+      }
     }
   } else {
     assert(source.equals(check), 'A vertex changed during compression')
@@ -111,6 +140,7 @@ for (const [id, a] of doc.accessors.entries()) {
       byteLength: bytes.length,
       byteStride: stride,
       count: a.count,
+      filter,
       mode,
     },
   }

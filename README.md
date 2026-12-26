@@ -87,6 +87,6 @@ npm test
 
 The figure build reads `tools/anatomy.npz` and `tools/glazes.csv` and writes a self-contained Blender scene to `release/La-Joconde.blend` and the uncompressed mesh to `public/world/joconde-3d.glb`. In Blender, render with **F12**. The **Easel** camera frames the full composition. The **Study** camera frames the eyes and smile from the same optical centre. The translucent veil is hidden in the solid viewport so you can inspect the hair. It is visible in the render and the game.
 
-The web build uses meshoptimizer for both the Pages site and the single-file edition. It decodes the result and checks each vertex attribute and triangle against the source before packaging. The GPL-3.0-or-later notice applies to the Blender scripts listed in [Rights and scope](docs/RIGHTS.md).
+The web build uses meshoptimizer for both the Pages site and the single-file edition. It preserves every position, pigment and oriented triangle. Only the surface normals and the parameter that controls hair highlights use reduced precision. The build decodes the result with the browser’s decoder and checks every attribute against the source. The GPL-3.0-or-later notice applies to the Blender scripts listed in [Rights and scope](docs/RIGHTS.md).
 
 The upstream DA360 constructor may report that its separate pretraining file is missing. The reconstruction then loads the complete checkpoint and fails if a required parameter is absent.

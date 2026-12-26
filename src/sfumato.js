@@ -130,8 +130,8 @@ export function studioLens(renderer, origin) {
         float wear=max(vertical,lateral)+.37*spine*smoothstep(-.32,.3,wisp)*(.4+.6*upright);
         wear *= (.58+.55*breaks)*(.38+.62*min(1.,surface))*(.68+.32*upright);
         paint*=1.-clamp(wear,.0,.88)*.99*(.28+.72*lit);
-        float spark=max(spine*1.19, split*.41)*smoothstep(.075,.36,wisp+stipple*.73+.63*warp);
-        paint+=vec3(.109,.099,.094)*(1.-lit)*spark*mix(.32,.87,upright)*mix(1.,.44,dress);
+        float spark=max(spine*1.52, split*.69)*smoothstep(.014,.347,wisp+stipple*.81+.61*warp);
+        paint+=vec3(.109,.099,.094)*(1.-lit)*spark*mix(.36,1.11,upright)*mix(1.,.53,dress);
         float edge=splitMark((pnt-vec3(.21,0.,0.))*vec3(.283,.151,.107),.022);
         paint+=vec3(.148,.116,.074)*lit*edge*upright*smoothstep(-.21,.23,wisp);
         float chalk=noise3(pnt*vec3(2.284,.951,1.804)+stipple*.29);
@@ -156,7 +156,7 @@ export function studioLens(renderer, origin) {
           float face=smoothstep(72.,114.,mm.z)*smoothstep(1148.,1182.,mm.y);
           float centre=face*(1.-smoothstep(8.,33.,mm.x))*smoothstep(-66.,-48.,mm.x);
           float eyes=smoothstep(1256.,1275.,mm.y)*(1.-smoothstep(1283.,1305.,mm.y));
-          float radius=1.-.41*eyes*face-.314*centre+.203*rim+.64*dress;
+          float radius=1.-.41*eyes*face-.314*centre+.203*rim+.51*dress;
           float sigma=clamp(aperture*q.w*radius,.001,6.5);
           vec3 paint=diffuseEdge(base,sigma,sketch);
           base=mix(base,varnish(paint,mm,face,dress),sketch);
