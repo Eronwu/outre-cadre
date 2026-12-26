@@ -521,7 +521,6 @@ export async function landscape(m, returnView) {
   await pending
   return {
     scene,
-    sun,
     height,
     trunks,
     tick(t) {

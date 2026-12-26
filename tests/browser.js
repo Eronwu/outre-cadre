@@ -62,6 +62,49 @@ const snap = async (p, name) => {
   await p.screenshot({ path: dir + '/' + name + '.jpg', quality: 90 })
   console.log(name, await p.locator('#title').innerText())
 }
+// Compare the composited screen, including the UI vignette, with the same
+// areas of the panel. GPU texture filtering can differ slightly from Canvas.
+async function checkPortrait(page) {
+  const png = await page.screenshot({ scale: 'css' })
+  const errors = await page.evaluate(
+    async (screen) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = innerWidth
+      canvas.height = innerHeight
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      const scale = Math.min(innerWidth / 960, innerHeight / 1431)
+      const left = (innerWidth - 960 * scale) / 2
+      const top = (innerHeight - 1431 * scale) / 2
+      const sample = async (src, bounds) => {
+        const img = new Image()
+        img.src = src
+        await img.decode()
+        ctx.drawImage(img, ...bounds)
+        return ctx.getImageData(0, 0, innerWidth, innerHeight).data
+      }
+      const view = await sample(screen, [0, 0])
+      const art = await sample('./art/lisa.webp', [left, top, 960 * scale, 1431 * scale])
+      function difference(x, y, w, h) {
+        let total = 0,
+          count = 0
+        for (let i = Math.ceil(left + x * scale); i < left + (x + w) * scale; i++) {
+          for (let j = Math.ceil(top + y * scale); j < top + (y + h) * scale; j++) {
+            const at = (j * innerWidth + i) * 4
+            for (let c = 0; c < 3; c++) total += Math.abs(view[at + c] - art[at + c])
+            count += 3
+          }
+        }
+        return total / count
+      }
+      return { face: difference(355, 260, 172, 185), hands: difference(265, 1095, 206, 146) }
+    },
+    'data:image/png;base64,' + png.toString('base64'),
+  )
+  assert(
+    errors.face < 9 && errors.hands < 7,
+    'Portrait colour error out of 255 ' + JSON.stringify(errors),
+  )
+}
 try {
   const page = await create({ viewport: { width: 1280, height: 800 } })
   const press = (key) => page.keyboard.press(key)
@@ -97,8 +140,10 @@ try {
   await tick(15)
   assert.equal(await page.locator('body').getAttribute('data-scene'), 'valley')
   await snap(page, 'arrival')
-  assert.equal(await page.locator('#version').innerText(), 'Fictional sitter')
-  assert(!(await page.locator('body').evaluate((el) => el.classList.contains('living'))))
+  await checkPortrait(page)
+  assert.equal(await page.locator('#version').count(), 0)
+  const original = await page.locator('#subtitle').innerText()
+  assert.match(original, /La Gioconda/)
   assert.equal(await page.locator('#title').innerText(), 'Painter’s view')
   await press('e')
   await tick(38)
@@ -106,6 +151,9 @@ try {
   await page.locator('#painter').click()
   await tick(2)
   assert.equal(await page.locator('#title').innerText(), 'Painter’s view')
+  assert.equal(await page.locator('#subtitle').innerText(), original)
+  await snap(page, 'back-at-easel')
+  await checkPortrait(page)
   await walk('w', 10)
   await walk('a', 1)
   await discover(1, 'Who sat for Leonardo?')
@@ -160,31 +208,25 @@ try {
   await walk('w', 2)
   await tick(32)
   assert.equal(await page.locator('body').getAttribute('data-scene'), 'gallery')
-  assert(
-    !page.requestList.some((u) => u.includes('caterina')),
-    'The original visit must not fetch the optional sitter',
-  )
+  const models = (p) => [
+    ...new Set(p.requestList.filter((u) => u.endsWith('.glb')).map((u) => u.split('/').pop())),
+  ]
+  assert.deepEqual(models(page), ['portrait.glb'])
   await page.close()
   const mobile = await create({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   await snap(mobile, 'mobile')
   await mobile.locator('#enter').tap()
   await mobile.waitForSelector('body[data-scene=valley]', { state: 'attached' })
   await snap(mobile, 'mobile-valley')
+  await checkPortrait(mobile)
   await mobile.locator('#language').selectOption('fr')
   assert.equal(await mobile.locator('#title').textContent(), 'Vue du peintre')
-  await mobile.locator('#version').tap()
-  await mobile.waitForSelector('body.living', { state: 'attached' })
-  await snap(mobile, 'mobile-fiction')
-  assert(mobile.requestList.some((u) => u.endsWith('/caterina.glb')))
-  assert.equal(await mobile.locator('#version').innerText(), 'Vue originale')
+  assert.deepEqual(models(mobile), ['portrait.glb'])
+  assert.equal(await mobile.locator('#version').count(), 0)
   await mobile.locator('#help').tap()
   assert.equal(await mobile.locator('#panel-title').innerText(), 'Guide de visite')
-  await mobile.locator('#motion').tap()
-  assert.equal(await mobile.locator('#motion').innerText(), 'Reprendre les mouvements')
-  await mobile.locator('#motion').tap()
+  assert.equal(await mobile.locator('#motion').count(), 0)
   await mobile.locator('#close-panel').tap()
-  await mobile.locator('#version').tap()
-  await mobile.waitForSelector('body:not(.living)', { state: 'attached' })
   await mobile.locator('#language').selectOption('en')
   await mobile.locator('#explore').tap()
   await mobile.waitForSelector('#inspect', { state: 'visible' })
@@ -216,6 +258,8 @@ try {
   const copy = await readFile(path, 'utf8')
   assert(copy.includes('globalThis.__PASSAGE_ASSETS__='))
   assert(!copy.includes('data-download='))
+  assert(copy.includes('/world/portrait.glb'))
+  assert(!/caterina/i.test(copy))
   if (!remote) assert(copy === (await readFile('release/Passage-711.html', 'utf8')))
   await mobile.locator('#close-panel').tap()
   await mobile.close()

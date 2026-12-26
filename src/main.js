@@ -4,7 +4,6 @@ import { loadFigure, painter, chair, portraitFov } from './sitter.js'
 import { gallery } from './gallery.js'
 import { landscape } from './landscape.js'
 import { passage } from './passage.js'
-import { actor } from './actor.js'
 import { localize, t as copy } from './locale.js'
 import { journal } from './journal.js'
 import { clamp, smooth, ground, inValley, inRoom, stops, lisa } from './space.js'
@@ -37,20 +36,7 @@ function pause() {
   joy.set(0, 0)
   $('#joystick i').style.transform = ''
 }
-const motion = {
-  enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-  toggle() {
-    this.enabled = !this.enabled
-    try {
-      localStorage.setItem('outrecadre:motion', this.enabled ? 'yes' : 'no')
-    } catch {}
-  },
-}
-try {
-  const preference = localStorage.getItem('outrecadre:motion')
-  if (preference) motion.enabled = preference === 'yes'
-} catch {}
-const notes = journal(pause, motion)
+const notes = journal(pause)
 function toast(message) {
   clearTimeout(toastTimer)
   $('#toast').textContent = message
@@ -118,41 +104,13 @@ async function start() {
     const [world, gate, portrait] = await Promise.all([
       landscape(m, returnFrame.texture),
       passage(renderer),
-      loadFigure(m, true),
+      loadFigure(m),
     ])
     world.scene.add(portrait)
     manager.itemEnd('bootstrap')
-    return { world, gate, portrait }
+    return { world, gate }
   }
-  const [{ world, gate, portrait }] = await Promise.all([prepare(), loaded])
-  let model,
-    fetching = false,
-    visit = 0
-  function showOriginal(original) {
-    portrait.visible = original
-    if (model) model.group.visible = !original
-    world.sun.shadow.needsUpdate = true
-  }
-  async function selectVersion() {
-    if (transition || !inside || notes.panel.open || fetching) return
-    const requestedDuring = visit
-    if (!model) {
-      fetching = true
-      try {
-        model = await actor()
-        model.group.visible = false
-        world.scene.add(model.group)
-      } catch (error) {
-        console.warn(error)
-        toast(copy.error)
-        return
-      } finally {
-        fetching = false
-      }
-    }
-    if (inside && !transition && requestedDuring === visit) showOriginal(!portrait.visible)
-  }
-  $('#version').onclick = selectVersion
+  const [{ world, gate }] = await Promise.all([prepare(), loaded])
   const startPose = () => ({
     x: 0,
     z: innerWidth < 550 ? 2.32 : 2.26,
@@ -205,8 +163,6 @@ async function start() {
     pause()
     stroll = null
     if (enter) {
-      visit++
-      showOriginal(true)
       rise = 0
       stand = false
     }
@@ -293,13 +249,6 @@ async function start() {
         break
       case 'KeyT':
         setStop((galleryStop + 1) % 3)
-        break
-      case 'KeyV':
-        selectVersion()
-        break
-      case 'KeyM':
-        motion.toggle()
-        toast(motion.enabled ? copy.play : copy.pause)
         break
       case 'KeyJ':
         notes.list()
@@ -467,12 +416,8 @@ async function start() {
       const action = returning ? copy.return : copy.walk
       if ($('#explore span').textContent !== action) $('#explore span').textContent = action
       $('#painter').hidden = !stand
-      $('#version').hidden = stand
-      text('#version', fetching ? copy.wait : portrait.visible ? copy.living : copy.original)
-      $('#version').disabled = fetching
       text('#eyebrow', copy.inside)
-      text('#subtitle', portrait.visible ? copy.portrait : copy.actor)
-      document.body.classList.toggle('living', !portrait.visible)
+      text('#subtitle', copy.portrait)
       $('#markers').hidden = rise < 1
       const name = !stand
         ? copy.painter
@@ -510,7 +455,6 @@ async function start() {
       text('#title', copy.art[label])
       text('#subtitle', copy.credits[label])
       text('#gallery-view span', copy.change[galleryStop])
-      $('#version').hidden = true
       $('#enter').hidden = !canEnter
       $('#locate').hidden = canEnter || galleryStop === 2
     }
@@ -584,10 +528,7 @@ async function start() {
     const dt = Math.min(0.085, (ms - last) / 1000)
     last = ms
     if (document.hidden) return
-    if (inside || transition) {
-      world.tick(ms / 1000)
-      if (motion.enabled && model?.group.visible && !notes.panel.open) model.tick(dt)
-    }
+    if (inside || transition) world.tick(ms / 1000)
     if (!inside || transition) hall.tick(ms / 1000)
     if (transition) crossing(dt)
     else {

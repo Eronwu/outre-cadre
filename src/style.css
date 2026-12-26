@@ -63,6 +63,19 @@ body.valley .shade {
     linear-gradient(#1b150e80, transparent 20%, transparent 65%, #10100993),
     radial-gradient(ellipse 78% 94%, transparent 50%, #20180745);
 }
+/* Keep the painted face and hands clear of the HUD shading. The camera
+   fits a 960 × 1431 panel by width on phones and by height on desktops. */
+body.valley.seated .shade {
+  background:
+    linear-gradient(
+      #1b150e80,
+      transparent max(9%, 50% - 61vw),
+      transparent min(94%, 50% + 66vw),
+      #10100993
+    ),
+    radial-gradient(ellipse 39% 52% at bottom left, var(--caption-shade, #090a06d9), transparent),
+    radial-gradient(ellipse 78% 94%, transparent 58%, #20180763);
+}
 .hud {
   position: fixed;
   transition: opacity 0.34s;
@@ -595,6 +608,9 @@ progress::-webkit-progress-value {
   transform: none;
 }
 @media (max-aspect-ratio: 11/10) {
+  .seated .shade {
+    --caption-shade: transparent;
+  }
   .seated #location {
     display: none;
   }

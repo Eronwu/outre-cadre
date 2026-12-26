@@ -9,7 +9,7 @@ const credits = 'https://github.com/Eronwu/outre-cadre/blob/main/docs/SOURCES.md
 const link = (url, label) =>
   '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + ' ↗</a>'
 
-export function journal(pause, motion) {
+export function journal(pause) {
   const read = new Set()
   try {
     for (const i of JSON.parse(localStorage.getItem(storageKey) || '[]')) {
@@ -91,9 +91,6 @@ export function journal(pause, motion) {
         '</p><small>' +
         t.interpretation +
         '</small>' +
-        '<button class="entry" id="motion">' +
-        (motion.enabled ? t.pause : t.play) +
-        '</button>' +
         mapping +
         '<small>' +
         t.independence +
@@ -104,10 +101,6 @@ export function journal(pause, motion) {
         download +
         '</small>',
     )
-    $('#motion').onclick = () => {
-      motion.toggle()
-      $('#motion').textContent = motion.enabled ? t.pause : t.play
-    }
   }
   $('#journal').onclick = list
   $('#help').onclick = help

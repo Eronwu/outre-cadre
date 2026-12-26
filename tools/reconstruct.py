@@ -98,4 +98,3 @@ def portrait_field(source="public/art/lisa.webp", target=OUTPUT/"portrait.bin"):
 
 if __name__ == '__main__':
     portrait_field()
-    portrait_field(OUTPUT / "caterina.webp", Path("tools/caterina-depth.bin"))

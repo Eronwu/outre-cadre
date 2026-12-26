@@ -4,7 +4,7 @@ import { asset } from './assets.js'
 import { shadowMap } from './build.js'
 import { terrace } from './space.js'
 
-// The two Blender scenes use the same real-world units, camera and seat.
+// The Blender camera and chair positions are measured in metres.
 export const painter = { x: -3, z: 20.95, y: 6.445, yaw: 0, pitch: 0 }
 export const chair = { x: -3, z: 19.32 }
 const height = 0.943,
@@ -14,12 +14,10 @@ export const portraitFov = (aspect) =>
   (2 * Math.atan((Math.max(height, width / aspect) * 0.5) / distance) * 180) / Math.PI
 
 // Continue the last painted row into the newly modelled folds at the knees.
-// These bounds match the final front ring in the two Blender studies.
-function skirt(m, front, reverse, original) {
+// These bounds match the final front ring in the Blender mesh.
+function skirt(m, front, reverse) {
   const cloth = m.flat(0xe9d7c5, { map: reverse, side: T.DoubleSide })
-  const limits = original
-    ? new T.Vector3(28 / 960, 924 / 960, 1430 / 1431)
-    : new T.Vector3(13.16 / 1024, 1014 / 1024, 1534 / 1536)
+  const limits = new T.Vector3(28 / 960, 924 / 960, 1430 / 1431)
   cloth.onBeforeCompile = (shader) => {
     shader.uniforms.lap = { value: front }
     shader.uniforms.trim = { value: limits }
@@ -42,30 +40,26 @@ function skirt(m, front, reverse, original) {
   return cloth
 }
 
-export async function loadFigure(m, original) {
-  const model = original ? 'portrait' : 'caterina'
-  const response = await fetch(asset('/world/' + model + '.glb'))
-  if (!response.ok) throw new Error(model + ' ' + response.status)
+export async function loadFigure(m) {
+  const response = await fetch(asset('/world/portrait.glb'))
+  if (!response.ok) throw new Error('portrait ' + response.status)
   const { scene: group } = await new GLTFLoader().parseAsync(await response.arrayBuffer(), '')
   group.position.set(chair.x, terrace.level, chair.z)
   // A separate sampler preserves the gallery panel's UV orientation.
-  const front = original ? m.texture('/art/lisa.webp').clone() : m.texture('/world/caterina.webp')
-  const reverse = m.texture(original ? '/world/reverse.webp' : '/world/caterina-rear.webp')
+  const front = m.texture('/art/lisa.webp').clone()
+  const reverse = m.texture('/world/reverse.webp')
   for (const tex of [front, reverse]) {
     tex.flipY = false
     tex.wrapS = tex.wrapT = T.ClampToEdgeWrapping
     tex.needsUpdate = true
   }
-  const face = m.flat(original ? 0xffffff : 0xfff9ef, { map: front, side: T.DoubleSide })
+  const face = m.flat(0xffffff, { map: front, side: T.DoubleSide })
   const back = m.flat(0xfff2db, { map: reverse, side: T.DoubleSide })
-  const folds = skirt(m, front, reverse, original)
+  const folds = skirt(m, front, reverse)
   const materials = {
     Panel_Front: face,
     Panel_Reverse: back,
     Panel_Velvet: folds,
-    Caterina_FirstLight: face,
-    Caterina_Veil: back,
-    Caterina_Velvet: folds,
   }
   group.traverse((node) => {
     if (!node.isMesh) return

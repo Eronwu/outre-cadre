@@ -42,12 +42,12 @@ Reproductions from Wikimedia Commons have been resized and converted to WebP. Le
 
 ## Original studies
 
-The valley, trees, reverse of the still portrait and both paintings of Caterina were made with built-in ImageGen. The [prompt record](PROMPTS.md) gives the input references. The stationary and fictional figures have separate Blender meshes. Caterina’s animation uses only her own studies and the poses in src/poses.json.
+The valley, trees and imagined reverse of the portrait were made with built-in ImageGen. The [prompt record](PROMPTS.md) gives the input references. The front of the Blender model uses the same reproduction of Leonardo’s *Mona Lisa* as the panel in Room 711.
 
 ## Software and models
 
 - [Three.js](https://github.com/mrdoob/three.js) provides rendering, GLB loading, batching and reflections. [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) accelerates terrain queries. Both are MIT licensed. Their [notices](../public/third-party-notices.txt) ship with the viewer.
 - [WorldGen](https://github.com/ZiYang-xie/WorldGen/blob/7ce7b2767fdf31e2727b69a2e61e2e950e3a017f/src/worldgen/utils/general_utils.py) by Ziyang Xie, [Apache 2.0](licenses/WorldGen.txt). The panorama rays and RGB-D backprojection in tools/reconstruct.py adapt this code for CPU calculation, negative Z forward, quantized positions, shared UV topology and seam closure. The viewer builds the terrain mesh without CUDA or Open3D. The FLUX pipeline and weights are unused.
 - [DA360](https://github.com/antigravity-tech/DA360/tree/a0e9d33d9bcfabd6842b255e4ce0ba728db52853) by the Insta360 Research Team, [MIT](licenses/DA360.txt), supplies build-time network definitions. [DA360 Small](https://huggingface.co/hljiang/DA360) and [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small) use Apache 2.0 checkpoints. Only inference outputs are committed. The tools directory lists the revisions and hashes.
-- [Blender](https://www.blender.org/) 4.5 LTS is used for offline sculpting, rigging, shape keys, the chair and GLB export. See the [three authoring scripts’ GPL notice](RIGHTS.md).
+- [Blender](https://www.blender.org/) 4.5 LTS is used to model the sitter and chair, project the panel onto the mesh and export the GLB. See the [authoring scripts’ GPL notice](RIGHTS.md).
 - [Musée de Monde](https://github.com/galileo-ml/marble-hackathon), [Painted Worlds](https://github.com/akumar94/painted-worlds) and [汴河入画](https://github.com/zhengrui0207-png/qingming-game) are related projects. The viewer does not use their code, assets or remote services.

@@ -1,5 +1,5 @@
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { content, languages } from '../src/content.js'
 import { chair, painter, portraitFov } from '../src/sitter.js'
@@ -39,32 +39,29 @@ test('the static seated study registers to the original face and hands from the 
   const uv = vectors(patch.attributes.TEXCOORD_0, 2)
   assert(coords.length > 15000)
   assert.equal(coords.length, uv.length)
-  const f = 0.5 / Math.tan((portraitFov(16 / 10) * Math.PI) / 360)
-  let max = 0
-  for (const [i, [x, y, z]] of coords.entries()) {
-    const depth = painter.z - chair.z - z
-    const px = 480 + ((x + chair.x - painter.x) * f * 1431) / depth
-    const py = 715.5 - ((y + terrace.level - painter.y) * f * 1431) / depth
-    max = Math.max(max, Math.hypot(px - uv[i][0] * 960, py - uv[i][1] * 1431))
+  // Measure in pixels of the source painting even on a narrow display
+  // where the camera fits the width, leaving room above and below it.
+  for (const [width, height] of [
+    [1280, 800],
+    [390, 844],
+    [960, 1431],
+  ]) {
+    const f = (height * 0.5) / Math.tan((portraitFov(width / height) * Math.PI) / 360)
+    const scale = Math.min(width / 960, height / 1431)
+    let max = 0
+    for (const [i, [x, y, z]] of coords.entries()) {
+      const depth = painter.z - chair.z - z
+      const px = 480 + ((x + chair.x - painter.x) * f) / (depth * scale)
+      const py = 715.5 - ((y + terrace.level - painter.y) * f) / (depth * scale)
+      max = Math.max(max, Math.hypot(px - uv[i][0] * 960, py - uv[i][1] * 1431))
+    }
+    assert(max < 0.001, width + '×' + height + ' reprojection error in source pixels: ' + max)
   }
-  assert(max < 0.001, 'Maximum reprojection error in source pixels: ' + max)
 })
 
-test('the separate fictional study has a working skeleton and two nonempty face targets', () => {
-  const { doc } = glb('caterina')
-  const bones = doc.skins[0].joints.map((i) => doc.nodes[i].name)
-  for (const name of ['Spine', 'Head', 'Neck']) assert(bones.includes(name))
-  const body = doc.meshes.find((m) => m.extras?.targetNames)
-  assert.deepEqual(body.extras.targetNames, ['Smile', 'Attention'])
-  const face = body.primitives.find((p) => doc.materials[p.material].name === 'Caterina_FirstLight')
-  for (const { POSITION } of face.targets) {
-    const bounds = doc.accessors[POSITION]
-    assert(bounds.max[1] > 0.001 && bounds.max[1] < 0.006)
-  }
-  const poses = JSON.parse(readFileSync('src/poses.json', 'utf8'))
-  assert.deepEqual(poses[0].slice(1), poses.at(-1).slice(1))
-  assert(poses.some((p) => p[1] < -5) && poses.some((p) => p[1] > 5))
-  assert(poses.every((p, i) => !i || p[0] > poses[i - 1][0]))
+test('the public scene contains one seated portrait', () => {
+  const models = readdirSync('public/world').filter((name) => name.endsWith('.glb'))
+  assert.deepEqual(models, ['portrait.glb'])
 })
 
 test('all three languages cover the same screens, commands, labels, notes and sources', () => {
