@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, readdir, stat } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
@@ -25,10 +25,11 @@ let html = await readFile('dist/index.html', 'utf8')
 // portable copy embeds all its resources and must never request this URL.
 const mesh = '/world/joconde-3d.glb'
 const revision = createHash('sha256').update(files[mesh]).digest('hex').slice(0, 12)
-const preload = `<link id="sculpture-file" rel="preload" as="fetch" href=".${mesh}?v=${revision}" crossorigin />`
+const { size } = await stat('dist' + mesh)
+const preload = `<link id="sculpture-file" rel="preload" as="fetch" href=".${mesh}?v=${revision}" data-bytes="${size}" crossorigin />`
 const web = html
   .replace('<body>', '<body data-download="./Passage-711.html">')
-  .replace('<link rel="icon"', preload + '\n    <link rel="icon"')
+  .replace('</head>', '  ' + preload + '\n  </head>')
 assert(web.includes('data-download=') && web.includes(preload), 'Missing web download or preload')
 const js = html.match(/<script type="module"[^>]+src="([^"]+)"><\/script>/)
 const css = html.match(/<link rel="stylesheet"[^>]+href="([^"]+)">/)

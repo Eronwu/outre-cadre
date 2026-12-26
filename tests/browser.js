@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, readFile, stat } from 'node:fs/promises'
 
 const remote = process.env.PASSAGE_URL
 const server = remote ? null : await preview({ preview: { host: '127.0.0.1', port: 4189 } })
@@ -52,10 +52,14 @@ async function create(options) {
       }
     }
   })
-  await p.goto(url)
+  await p.goto(url, { waitUntil: 'domcontentloaded' })
   await p.waitForSelector('body[data-scene=gallery]', { state: 'attached' })
   await p.waitForSelector('#loading', { state: 'hidden' })
-  if (!remote) assert.equal(await p.locator('#model-progress').textContent(), 'Sculpture · 100%')
+  if (!remote) {
+    const { size } = await stat('dist/world/joconde-3d.glb')
+    assert.equal(Number(await p.locator('#sculpture-file').getAttribute('data-bytes')), size)
+    assert.equal(await p.locator('#model-progress').textContent(), 'Sculpture · 100%')
+  }
   return p
 }
 const snap = async (p, name) => {

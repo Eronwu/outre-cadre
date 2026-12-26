@@ -101,16 +101,17 @@ async function start() {
   // exact transfer separately from the overall scene preparation estimate.
   const bar = $('#loading progress')
   const transfer = $('#model-progress')
+  // The stream reports decoded bytes. Pages may send a gzip Content-Length.
+  const modelSize = Number($('#sculpture-file')?.dataset.bytes)
   let sculpture = 0,
     scenery = 0
   function progress() {
     bar.value = 0.6 * sculpture + 0.4 * scenery
   }
-  function modelProgress({ loaded, total, lengthComputable }) {
+  function modelProgress({ loaded }) {
     if (bar.hidden || !document.body.dataset.download) return
-    if (lengthComputable && total) sculpture = Math.min(1, loaded / total)
-    const amount =
-      lengthComputable && total ? Math.floor(sculpture * 100) + '%' : (loaded / 1e6).toFixed(1) + ' MB'
+    if (modelSize) sculpture = Math.min(1, loaded / modelSize)
+    const amount = modelSize ? Math.floor(sculpture * 100) + '%' : (loaded / 1e6).toFixed(1) + ' MB'
     const label = copy.sculpture + ' · ' + amount
     if (transfer.textContent === label) return
     transfer.hidden = false
