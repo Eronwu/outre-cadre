@@ -66,7 +66,7 @@ def sculpt_basis(v):
     half_gap = 1.01 * np.maximum(0, 1.0 - (a / 22.3) ** 2)
     h = h - half_gap * np.tanh((h - centre) * 2.23) * lips
     h = h + lips * (0.55 * ease(0, 23, abs(x)) - 0.15)
-    z -= 4.74 * lips * ease(23, 6, abs(x))
+    z -= 6.25 * lips * ease(23, 6, abs(x))
     z -= 0.86 * face * np.exp(-(((a - 24) / 6) ** 2) - ((h - 1468) / 5.5) ** 2)
     z += 0.75 * face * np.exp(-(((a - 26) / 11) ** 2) - ((h - 1478) / 9.5) ** 2)
     z -= 0.92 * face * np.exp(-(((a - 37) / 24) ** 2) - ((h - 1495) / 18) ** 2)
@@ -98,7 +98,7 @@ def sculpt_basis(v):
     # The neck turns into the right shoulder. The jaw remains free of the throat.
     nose = np.exp(-(((h - 1503) / 21) ** 2) - (x / 20) ** 2) * face
     pitch += 10 * nose
-    z -= 5.65 * nose
+    z -= 5.35 * nose
     z -= 1.08 * face * np.exp(-(((h - 1502) / 9.8) ** 2) - (x / 11) ** 2)
     k = 1.53
     horizontal = k * (x * np.cos(yaw) + (z - 48) * np.sin(yaw))
@@ -186,174 +186,42 @@ def fit_face(v):
 
 
 def flesh(v):
-    """Local colour washes on the head in millimetres on the neutral mesh."""
+    """The earth-colour ground is continuous over the entire anatomical cage."""
     x, y, h = v.T
     a = abs(x)
-    z = -y
+    front = ease(79, 121, -y)
+    rgb = mix([164, 102, 54], [229, 178, 99], front)
+    rgb = mix(rgb, [241, 199, 138], front * ease(1483, 1573, h))
+    # Half-tones at the temples, beneath the mandible and next to the hair.
+    rgb = mix(rgb, [91, 45, 30], 0.61 * ease(34, 66, a) * ease(1418, 1472, h))
+    rgb = mix(rgb, [77, 38, 26], 0.42 * ease(28, 62, x) * ease(1390, 1435, h))
+    rgb = mix(rgb, [114, 63, 32], 0.50 * ease(1472, 1423, h) * ease(1330, 1406, h))
+    rgb = mix(rgb, [74, 38, 24], 0.66 * ease(1440, 1412, h) * ease(1370, 1412, h))
+    rgb = mix(rgb, [226, 173, 93], 0.55 * ease(1394, 1356, h))
+    rgb = mix(rgb, [94, 49, 23], 0.64 * ease(1585, 1626, h) * front)
 
-    def patch(cx, ch, wx, wh):
-        return np.exp(-(((a - cx) / wx) ** 2) - ((h - ch) / wh) ** 2)
+    def wash(c, width, height, rise, amount, color):
+        nonlocal rgb
+        g = ((a - c) / width) ** 2 + ((h - height) / rise) ** 2
+        rgb = mix(rgb, color, front * amount * np.exp(-0.5 * g))
 
-    front = ease(84, 122, z)
-    # Thin layers of ochre, blush, and the mauve of the eye socket.
-    rgb = mix([205, 148, 95], [248, 207, 135], front)
-    rgb = mix(rgb, [210, 149, 83], 0.28 * ease(1426, 1395, h))
-    temple = ease(27, 60, a) * ease(1421, 1484, h)
-    rgb = mix(rgb, [104, 55, 32], 0.81 * temple)
-    rgb = mix(rgb, [132, 74, 39], ease(13, 63, x) * ease(1420, 1450, h) * 0.48)
-    rgb = mix(rgb, [102, 52, 25], 0.68 * ease(1583, 1618, h) * front)
-    rgb = mix(rgb, [108, 55, 30], 0.42 * ease(1554, 1587, h) * ease(12, 52, x) * front)
-    rgb = mix(rgb, [165, 112, 56], 0.42 * patch(32, 1445, 32, 23) * front)
-    rgb = mix(rgb, [135, 76, 42], 0.52 * patch(28, 1408, 84, 24))
-    rgb = mix(rgb, [226, 175, 103], 0.55 * patch(20, 1312, 135, 47))
-    rgb = mix(rgb, [208, 122, 82], 0.39 * patch(39, 1501, 23, 20) * front)
-    rgb = mix(rgb, [209, 128, 77], 0.46 * patch(3, 1500, 15, 11) * front)
-    rgb = mix(rgb, [127, 79, 44], 0.56 * patch(32, 1539, 28, 14) * front)
-    rgb = mix(rgb, [159, 94, 52], 0.43 * patch(24, 1466, 7, 6) * front)
-    rgb = mix(rgb, [116, 69, 39], 0.34 * patch(32, 1548, 27, 5.8) * front)
-    rgb = mix(rgb, [81, 48, 30], 0.69 * patch(47, 1539, 13, 7.4) * front)
-    rgb = mix(rgb, [133, 83, 45], 0.32 * patch(30, 1521, 18, 4.8) * front)
-    rgb = mix(rgb, [92, 54, 29], 0.60 * patch(17, 1539, 8, 10) * front)
-    rgb = mix(rgb, [130, 73, 42], 0.36 * patch(17, 1502, 4, 10) * front)
-    rgb = mix(rgb, [138, 72, 41], 0.43 * patch(10, 1494, 14, 5) * front)
-    rgb = mix(rgb, [152, 87, 48], 0.24 * patch(3, 1454, 15, 4.2) * front)
-    rgb = mix(rgb, [123, 75, 35], 0.39 * patch(22, 1469, 8, 5.1) * front)
-    rgb = mix(rgb, [228, 170, 97], 0.36 * patch(16, 1501, 18, 7.1) * front)
-    rgb = mix(rgb, [255, 224, 153], 0.51 * patch(27, 1510, 19, 9.4) * front)
-    rgb = mix(rgb, [251, 213, 139], 0.56 * patch(6, 1521, 4, 20) * front)
-    # Keep the mouth within the sculpted vermilion border.
-    w = ease(27.3, 19.5, a)
+    wash(36, 18, 1500, 13, 0.19, [222, 119, 60])
+    wash(31, 19, 1537, 10, 0.59, [104, 53, 25])
+    wash(45, 8, 1537, 6, 0.49, [72, 40, 21])
+    wash(12, 6, 1537, 7, 0.36, [90, 49, 25])
+    roll = 1539.85 - 0.034 * (a - 33) ** 2 + 0.052 * (a - 33)
+    wash(33, 12, roll + 0.05, 1.67, 0.79, [68, 35, 16])
+    wash(33, 10, roll + 3, 1.52, 0.69, [242, 188, 94])
+    wash(33, 11, roll + 7.45, 1.85, 0.59, [92, 50, 22])
+    wash(30, 13, 1522.6, 2.2, 0.29, [92, 53, 24])
+    wash(7, 7, 1495, 4, 0.43, [89, 49, 21])
+    wash(0, 8, 1479, 8, 0.24, [211, 126, 62])
+    wash(22, 6, 1468, 5, 0.47, [100, 54, 21])
+    wash(7, 13, 1468, 5, 0.39, [134, 59, 27])
+    wash(2, 11, 1453, 4, 0.37, [114, 63, 31])
+    # Along the contact line the lips gradually lose their red.
     centre = 1467.03 - 0.0011 * a * a - 0.0000038 * a**4
-    upper = centre + 0.6 + (4 + 1.6 * np.exp(-(((a - 5.1) / 4) ** 2))) * w
-    lower = centre - 0.4 - 6.7 * w
-    boundary = ease(lower - 3.6, lower + 3.2, h) * ease(upper + 3.1, upper - 3.4, h)
-    lip = boundary * ease(27.5, 22.6, a) * ease(118, 138, z)
-    rgb = mix(rgb, [182, 103, 55], lip * 0.60)
-    rgb = mix(rgb, [138, 73, 43], lip * 0.38 * ease(1466, 1471, h))
-    rgb = mix(rgb, [110, 53, 31], 0.53 * lip * np.exp(-(((h - centre) / 1.25) ** 2)))
-    # Inner nostrils and the line of the upper lids.
-    rgb = mix(rgb, [89, 48, 30], 0.69 * patch(8.3, 1496, 6, 3.4) * ease(140, 150, z))
-    upper_lid = 1539.1 - 0.031 * (a - 33) ** 2 + 0.049 * (a - 33)
-    line = np.exp(-(((h - upper_lid) / 1.63) ** 2)) * ease(14, 22, a) * ease(49, 42, a)
-    rgb = mix(rgb, [67, 35, 19], line * 0.94 * front)
-    fold = 1539.6 - 0.038 * (a - 33.3) ** 2 + 0.13 * (a - 33.3)
-    lid = ease(13, 24, a) * ease(53, 41, a) * front
-    rgb = mix(rgb, [232, 178, 109], np.exp(-(((h - fold - 3.1) / 2.7) ** 2)) * 0.80 * lid)
-    rgb = mix(rgb, [87, 44, 23], np.exp(-(((h - fold - 6.65) / 2.14) ** 2)) * 0.76 * lid)
-    rgb = mix(rgb, [246, 194, 126], np.exp(-(((h - 1527 + 0.068 * (a - 32)) / 2.6) ** 2)) * 0.30 * lid)
-    rgb = mix(rgb, [126, 75, 39], 0.49 * patch(35, 1533, 25, 5.7) * front)
-    rgb = mix(rgb, [69, 35, 19], np.exp(-(((h - fold) / 1.56) ** 2)) * 0.75 * lid)
-    rgb = mix(rgb, [105, 57, 30], 0.54 * patch(21, 1468, 7, 4.1) * front)
-    rgb = mix(rgb, [104, 57, 30], 0.38 * patch(10, 1492, 10, 5) * front)
-    # A warm half-tone below the eyes and a shadow where the light
-    # grazes the cheek. These washes remain attached to the anatomy.
-    rgb = mix(rgb, [153, 96, 49], 0.22 * patch(30, 1522, 18, 5.2) * front)
-    rgb = mix(rgb, [245, 195, 105], 0.39 * patch(21, 1529, 7, 4) * front)
-    rgb = mix(rgb, [79, 43, 27], 0.48 * patch(49, 1541, 15, 5) * front)
-    rgb = mix(rgb, [94, 50, 25], 0.47 * patch(36, 1547, 17, 4.3) * front)
-    rgb = mix(rgb, [139, 85, 41], 0.39 * patch(5, 1476, 26, 11) * front)
-    rgb = mix(rgb, [109, 57, 29], 0.37 * patch(7, 1493, 13, 5.3) * front)
-    rgb = mix(rgb, [132, 79, 38], 0.44 * patch(8, 1451, 12, 5.4) * front)
-    rgb = mix(rgb, [211, 153, 78], 0.42 * patch(1, 1460, 13, 3.1) * front)
-    rgb = mix(rgb, [105, 52, 25], 0.46 * patch(23, 1469, 4.6, 3.4) * front)
-    rgb = mix(rgb, [97, 50, 26], 0.35 * patch(48, 1484, 14, 43) * front)
-    rgb = mix(rgb, [88, 47, 27], 0.53 * patch(42, 1553, 16, 48) * ease(24, 52, x) * front)
-    rgb = mix(rgb, [244, 189, 95], 0.32 * patch(32, 1502, 13, 11) * front)
-    rgb = mix(rgb, [232, 161, 85], 0.43 * patch(2, 1433, 9, 7) * front)
-    # Mottling around the cheeks, philtrum and the delicate skin of the
-    # lower lid breaks the uniform highlights of a polished surface.
-    rgb = mix(rgb, [209, 121, 80], 0.39 * patch(37, 1498, 21, 15) * front)
-    rgb = mix(rgb, [174, 82, 60], 0.19 * patch(4, 1468, 18, 7.3) * front)
-    rgb = mix(rgb, [169, 104, 57], 0.22 * patch(4, 1482, 4, 5.3) * front)
-    rgb = mix(rgb, [166, 95, 51], 0.32 * patch(24, 1526, 11, 5.6) * front)
-    rgb = mix(rgb, [111, 60, 37], 0.35 * patch(45, 1537, 13, 6.8) * front)
-    rgb = mix(rgb, [243, 193, 116], 0.31 * patch(10, 1548, 8, 10) * front)
-    rgb = mix(rgb, [224, 164, 86], 0.26 * patch(2, 1507, 7, 6.5) * front)
-    rgb = mix(rgb, [157, 102, 49], 0.39 * patch(0, 1490, 16, 9.8) * front)
-    rgb = mix(rgb, [110, 61, 26], 0.34 * patch(43, 1536, 20, 5.8) * front)
-    rgb = mix(rgb, [235, 187, 113], 0.25 * patch(22, 1466, 5, 4) * front)
-    rgb = mix(rgb, [108, 64, 32], 0.52 * patch(9, 1493, 10, 4.8) * front)
-    rgb = mix(rgb, [236, 180, 109], 0.31 * patch(31, 1528, 16, 3.8) * front)
-    rgb = mix(rgb, [79, 45, 24], 0.3 * patch(29, 1543, 24, 6.9) * front)
-    rgb = mix(rgb, [130, 74, 35], 0.12 * patch(32, 1523, 16, 3.4) * front)
-    rgb = mix(rgb, [177, 120, 58], 0.24 * patch(3, 1477, 19, 8.6) * front)
-    # The shadow of the hair falls across the brow. Its edge breaks up
-    # into soft fine roots, following the three-quarter turn of the face.
-    line = 1609.0 - 0.007 * a * a - 0.102 * x + 0.78 * np.sin(0.54 * x)
-    edge = ease(-29, 8, h - line) * ease(100, 137, z)
-    rgb = mix(rgb, [63, 33, 21], edge * 0.82)
-    rgb = mix(rgb, [253, 205, 124], 0.57 * patch(6, 1310, 79, 49))
-    rgb = mix(rgb, [110, 58, 28], 0.39 * patch(4, 1418, 86, 20) * ease(107, 54, z))
-    rgb = mix(rgb, [207, 142, 87], 0.26 * patch(7, 1348, 16, 7))
-    # Glaze the soft-lit cheek, cheekbone and the outer corners of the lids.
-    rgb = mix(rgb, [125, 74, 39], 0.29 * patch(40, 1524, 14, 4.3) * front)
-    rgb = mix(rgb, [95, 54, 29], 0.62 * patch(48, 1540, 14, 7.6) * front)
-    rgb = mix(rgb, [250, 208, 130], 0.53 * patch(31, 1540.7, 10, 2.25) * front)
-    rgb = mix(rgb, [92, 52, 24], 0.47 * patch(30, 1545, 15, 1.7) * front)
-    rgb = mix(rgb, [130, 79, 40], 0.29 * patch(25, 1521, 16, 3) * front)
-    crease = ease(13, 24, a) * ease(50, 37, a) * front
-    rgb = mix(
-        rgb,
-        [251, 212, 129],
-        0.45 * crease * np.exp(-(((h - 1526.7 - 0.008 * (a - 32) ** 2) / 4.25) ** 2)),
-    )
-    rgb = mix(rgb, [255, 213, 127], 0.51 * crease * np.exp(-(((h - fold - 3.85) / 2.02) ** 2)))
-    rgb = mix(rgb, [107, 51, 23], 0.87 * crease * np.exp(-(((h - fold - 0.32) / 1.52) ** 2)))
-    rgb = mix(rgb, [109, 58, 25], 0.56 * crease * np.exp(-(((h - fold - 7.11) / 2.11) ** 2)))
-    rgb = mix(rgb, [182, 120, 64], 0.55 * crease * np.exp(-(((h - 1529.9) / 1.6) ** 2)))
-    rgb = mix(rgb, [98, 51, 28], 0.78 * patch(46, 1536, 12.6, 5.3) * front)
-    rgb = mix(rgb, [97, 51, 23], 0.39 * patch(16, 1530, 5, 7) * front)
-    rgb = mix(rgb, [156, 89, 44], 0.25 * patch(29, 1521, 13, 3.6) * front)
-    rgb = mix(rgb, [198, 138, 80], 0.65 * patch(14, 1549, 9, 9) * front)
-    rgb = mix(rgb, [219, 164, 90], 0.56 * patch(4, 1516, 5, 21) * front)
-    rgb = mix(rgb, [134, 78, 35], 0.61 * patch(14, 1502, 6, 17) * ease(-1, 9, x) * front)
-    rgb = mix(rgb, [221, 163, 80], 0.31 * patch(7, 1495, 7, 4) * front)
-    rgb = mix(rgb, [95, 46, 23], 0.68 * patch(3, 1492, 12, 6.2) * front)
-    rgb = mix(rgb, [111, 62, 29], 0.47 * patch(9, 1496, 8, 7) * ease(-4, 8, x) * front)
-    rgb = mix(rgb, [235, 181, 94], 0.41 * patch(35, 1496, 29, 21) * front)
-    rgb = mix(rgb, [148, 89, 42], 0.61 * patch(21, 1468, 9, 6) * front)
-    rgb = mix(rgb, [123, 67, 26], 0.39 * patch(22, 1471, 7, 4.4) * front)
-    rgb = mix(rgb, [139, 81, 36], 0.51 * patch(6, 1473, 25, 8) * front)
-    rgb = mix(rgb, [154, 93, 43], 0.47 * patch(10, 1468, 22, 3) * front)
-    rgb = mix(rgb, [231, 167, 82], 0.33 * patch(7, 1461.2, 9, 2.7) * front)
-    rgb = mix(rgb, [119, 64, 30], 0.48 * patch(10, 1451, 9, 5) * front)
-    rgb = mix(rgb, [119, 67, 32], 0.64 * patch(24, 1443, 18, 26) * ease(0, 44, x) * front)
-    rgb = mix(rgb, [252, 188, 90], 0.4 * patch(9, 1433, 10, 9) * ease(5, -10, x) * front)
-    rgb = mix(rgb, [95, 49, 27], 0.48 * ease(27, 53, a) * ease(1560, 1610, h) * ease(82, 120, z))
-    rgb = mix(
-        rgb, [120, 67, 32], 0.58 * ease(27, 56, x) * ease(1410, 1474, h) * ease(1570, 1525, h) * front
-    )
-    rgb = mix(rgb, [123, 67, 31], 0.39 * patch(23, 1431, 16, 15) * ease(-2, 28, x) * front)
-    rgb = mix(rgb, [255, 210, 123], 0.29 * patch(26, 1505, 16, 16) * front)
-    rgb = mix(rgb, [230, 176, 91], 0.42 * patch(5, 1516, 4.7, 16) * front)
-    rgb = mix(rgb, [106, 57, 32], 0.49 * patch(37, 1464, 27, 41) * ease(0, 45, x) * front)
-    # A broken half-tone under each eyelid and at the turning edge of the cheek.
-    lower_fold = 1522.9 + 0.018 * (a - 29.5) ** 2
-    rgb = mix(rgb, [137, 83, 38], 0.39 * patch(31, lower_fold, 13.3, 2.1) * front)
-    rgb = mix(rgb, [235, 185, 107], 0.29 * patch(27, 1527, 14, 2.93) * front)
-    rgb = mix(rgb, [96, 51, 29], 0.65 * patch(43, 1536, 11, 4.4) * front)
-    rgb = mix(rgb, [112, 65, 30], 0.61 * patch(26, 1427, 47, 18) * ease(-12, 29, x) * front)
-    rgb = mix(rgb, [91, 49, 25], 0.38 * patch(8, 1493, 6, 6) * ease(-5, 11, x) * front)
-    rgb = mix(rgb, [204, 145, 78], 0.33 * patch(13, 1498, 9, 7) * ease(4, -8, x) * front)
-    rgb = mix(rgb, [162, 94, 43], 0.37 * patch(21, 1467, 6.7, 5.7) * front)
-    rgb = mix(rgb, [147, 87, 48], 0.54 * patch(7, 1466, 19, 2.6) * front)
-    rgb = mix(rgb, [106, 56, 26], 0.54 * patch(8, 1495, 8, 6) * ease(-6, 4, x) * front)
-    rgb = mix(rgb, [252, 193, 118], 0.33 * patch(2, 1502, 4, 4) * front)
-    rgb = mix(rgb, [146, 79, 41], 0.34 * patch(21, 1471, 7, 4) * front)
-    # Half-tones at the corners of the eyes and around the smile.
-    rgb = mix(rgb, [66, 35, 20], 0.89 * patch(45, 1537, 12, 6.5) * front)
-    rgb = mix(rgb, [109, 62, 29], 0.41 * patch(31, lower_fold, 12, 2.65) * front)
-    rgb = mix(rgb, [246, 199, 106], 0.32 * patch(29, 1527, 11, 2.2) * front)
-    rgb = mix(rgb, [105, 54, 30], 0.52 * patch(8, 1495, 13, 4.7) * front)
-    rgb = mix(rgb, [249, 196, 119], 0.35 * patch(30, 1473, 17, 16) * ease(5, 28, x) * front)
-    rgb = mix(rgb, [99, 53, 26], 0.74 * patch(20, 1469, 6.2, 3.2) * front)
-    rgb = mix(rgb, [135, 74, 33], 0.65 * patch(6, 1467, 17, 2.8) * front)
-    rgb = mix(rgb, [224, 173, 88], 0.32 * patch(12, 1435, 22, 13) * front)
-    rgb = mix(rgb, [82, 41, 21], 0.77 * patch(31, 1546, 14, 2.2) * front)
-    rgb = mix(rgb, [89, 40, 20], 0.65 * patch(9, 1496, 8.5, 6.1) * ease(-6, 7, x) * front)
-    rgb = mix(rgb, [249, 205, 108], 0.28 * patch(6, 1499, 6.7, 4.5) * ease(3, -4, x) * front)
-    rgb = mix(rgb, [76, 43, 23], 0.64 * patch(43, 1534, 7.8, 4.6) * front)
-    rgb = mix(rgb, [211, 159, 80], 0.36 * patch(6, 1440, 27, 14) * front)
+    wash(8, 13, centre, 1.37, 0.62, [97, 46, 24])
     return rgb
 
 
@@ -379,7 +247,7 @@ def eyelashes(sign, label):
     root = np.column_stack((x * sign, -d, h))
     root[:, 1] -= 0.3 * sign
     length = (
-        (1.78 + 2.5 * ease(21, 36, x)) * (1.0 - 0.54 * ease(40, 46, x)) * rng.uniform(0.76, 1.13, count)
+        (1.44 + 1.8 * ease(21, 36, x)) * (1.0 - 0.54 * ease(40, 46, x)) * rng.uniform(0.76, 1.13, count)
     )
     t = np.linspace(0, 1, 6)[None, :]
     q = (0.053 + 0.87 * ease(31, 48, x) + rng.uniform(-0.15, 0.15, count))[:, None]
@@ -387,13 +255,17 @@ def eyelashes(sign, label):
     direction = np.stack([q * sign * reach, -reach + 0.22 * t * reach, (-0.16 + 0.58 * t) * reach], -1)
     profile = root[:, None] + direction
     a = np.arange(4)[None, None, :] * np.pi / 2
-    r = (0.132 + 0.021 * np.sin(x[:, None])) * (1.0 - 0.93 * t)
+    r = (0.095 + 0.02 * np.sin(x[:, None])) * (1.0 - 0.93 * t)
     sx = np.cos(a) * r[:, :, None]
     sy = np.sin(a) * r[:, :, None]
     bundle = profile[:, :, None] + np.stack([sx, sx * q[:, :, None] * sign, sy], -1)
     p = fit_face(bundle.reshape(-1, 3))
+    p[:, 1] += 1.13 * ease(-31, -42, bundle.reshape(-1, 3)[:, 0])
+    p[:, 1] += 1.23 * ease(48, 35, abs(bundle.reshape(-1, 3)[:, 0]))
     p[:, 1] += 0.18
     p[:, 1] -= 1.68 * ease(27, 46, bundle.reshape(-1, 3)[:, 0])
+    side = bundle.reshape(-1, 3)[:, 0]
+    p[:, 1] += 1.74 * ease(30, 43, side) - 0.98 * ease(44, 27, abs(side))
     fs = rings(bundle[0])[1]
     faces = [[i * 24 + j for j in poly] for i in range(count) for poly in fs]
     part("Cils" + label, p, faces, "Cils", [78, 39, 22])
@@ -404,42 +276,33 @@ def eyes(sign):
     label = " • " + ("left" if sign > 0 else "right")
     r = 12.22
     sphere, fs = globe(centre, r, 36, 24)
-    side = ease(3, 12, abs(sphere[:, 0] - centre[0]))
-    rgb = mix([168, 124, 69], [97, 54, 28], 0.88 * side)
-    rgb = mix(rgb, [109, 58, 33], ease(1532, 1538, sphere[:, 2]) * 0.74)
-    rgb = mix(rgb, [233, 183, 93], ease(1537, 1528, sphere[:, 2]) * 0.77)
-    rgb = mix(rgb, [100, 58, 31], 0.65 * ease(31, 42, sphere[:, 0] * sign))
-    rgb = mix(
-        rgb, [230, 179, 102], 0.69 * ease(1534, 1530, sphere[:, 2]) * ease(42, 30, sphere[:, 0] * sign)
-    )
-    rgb = mix(rgb, [104, 55, 29], 0.56 * ease(1534, 1537, sphere[:, 2]))
-    rgb = mix(rgb, [124, 70, 34], 0.61 * ease(1533, 1536, sphere[:, 2]))
-    rgb = mix(rgb, [237, 182, 98], 0.61 * ease(1533, 1530, sphere[:, 2]))
-    rgb = mix(rgb, [101, 54, 30], 0.41 * ease(35, 42, sphere[:, 0] * sign))
+    a = sphere[:, 0] * sign
+    h = sphere[:, 2]
+    rgb = mix([116, 69, 33], [218, 173, 94], ease(1538.5, 1530, h))
+    rgb = mix(rgb, [95, 57, 30], 0.81 * ease(32.5, 43, a))
+    rgb = mix(rgb, [154, 103, 52], 0.36 * ease(31.5, 23, a))
+    rgb = mix(rgb, [97, 53, 24], 0.53 * ease(1534, 1538, h))
     part("Sclère" + label, fit_face(sphere), fs, "Sclera", rgb)
     # A curved iris and pupil over the globe, directed at the painter.
     # The gaze is fixed. No billboards or viewer-facing discs.
-    normal = unit(np.array([0.088 - sign * 0.057, -1.0, 0.036]))
+    normal = unit(np.array([-0.027 - sign * 0.053, -1.0, 0.072]))
     right = unit(np.cross([0.0, 0.0, 1.0], normal))
     up = unit(np.cross(normal, right))
     a = np.arange(68)[None, :] * 2 * np.pi / 68
     radius = np.array([0.07, 1.5, 2.5, 2.8, 3, 3.4, 4.1, 4.7, 5.45, 5.88, 6.13, 6.34, 6.41])[:, None]
-    rr = radius * 0.942
+    rr = radius * 0.91
     depth = np.sqrt(r * r - rr**2) + 0.083 + 0.19 * (1 - radius / 6.42) ** 2
     cap = (
         centre
         + normal * depth[..., None]
         + rr[..., None] * (np.cos(a)[..., None] * right + np.sin(a)[..., None] * up)
     )
-    pigment = 0.68 + 0.09 * np.cos(18 * a + radius * 0.6) + 0.09 * np.sin(31 * a) + 0.09 * np.cos(7 * a)
-    iris = tint([115, 61, 28], pigment * (1 - 0.20 * np.sin(a)))
-    inner = ease(2.69, 3.1, radius) * ease(6.4, 5.84, radius)
-    iris = mix([50, 27, 13], iris, inner)
-    iris = mix(iris, [19, 11, 9], ease(2.98, 2.51, radius))
-    iris = mix(iris, [135, 77, 30], 0.71 * ease(1538, 1529, cap[..., 2]))
-    iris = mix(iris, [72, 39, 23], 0.27 * ease(1536, 1539, cap[..., 2]))
-    iris = mix(iris, [58, 26, 10], 0.56 * ease(3.1, 2.47, radius))
-    iris = mix(iris, [184, 119, 62], 0.59 * ease(1532, 1528, cap[..., 2]))
+    fibres = 0.68 + 0.09 * np.cos(18 * a + radius * 0.6) + 0.09 * np.sin(31 * a) + 0.09 * np.cos(7 * a)
+    iris = mix([100, 55, 27], [142, 84, 39], ease(1536, 1529, cap[..., 2]))
+    iris = mix(iris, [87, 47, 25], 0.71 * ease(5.6, 6.4, radius))
+    iris = mix(iris, [47, 23, 10], 0.74 * ease(3.2, 2.17, radius))
+    iris = mix(iris, [167, 105, 58], 0.37 * ease(1533, 1529, cap[..., 2]))
+    iris *= 1.0 + 0.52 * (fibres[..., None] - 0.68)
     # Return to a point just inside the globe, sealing the cap.
     cap[-1] -= normal * 0.2
     pts, fs = rings(cap)
@@ -513,13 +376,153 @@ def face():
     p[:, 1] += mouth * (0.44 * np.cos(x / 5.1) + 0.27 * np.exp(-(((x + 11) / 8) ** 2)))
     p[:, 2] += 0.98 * mouth * np.exp(-(((h - 1462.7) / 3.1) ** 2)) * ease(23, 4, a)
     p[:, 1] -= 0.78 * mouth * np.exp(-(((x + 19.0) / 6.3) ** 2))
-    p[:, 1] -= 1.37 * mouth * np.exp(-(((x - 22.3) / 7.8) ** 2))
+    p[:, 1] -= 0.24 * mouth * np.exp(-(((x - 22.3) / 7.8) ** 2))
     p[:, 2] += 0.47 * mouth * np.exp(-(((h - 1471.5) / 3.8) ** 2)) * ease(17, 4, a)
+    # A narrower, gently rising jaw and a distinct plane under the chin.
+    jawline = np.exp(-(((h - 1440) / 27) ** 2)) * ease(45, 101, -y)
+    p[:, 0] -= 10.7 * ease(6, 52, x) * jawline
+    p[:, 1] -= (3.8 + 3.9 * ease(4, 32, x)) * jawline
+    p[:, 2] -= 6.2 * ease(1, 37, x) * jawline
+    p[:, 0] += 11.3 * ease(-16, -51, x) * ease(1447, 1399, h) * ease(1332, 1403, h)
+    p[:, 2] -= 2.3 * np.exp(-(((h - 1450) / 14) ** 2) - ((a - 24) / 18) ** 2) * ease(71, 122, -y)
+    # The lip seam dips to the right of the centre of the philtrum.
+    p[:, 1] += mouth * (
+        0.57 * np.exp(-(((x + 19) / 8.1) ** 2))
+        - 0.26 * np.exp(-(((x + 5) / 7.7) ** 2))
+        + 1.46 * np.exp(-(((x - 13.1) / 6.8) ** 2))
+        - 0.75 * np.exp(-(((x - 23.3) / 6.8) ** 2))
+    )
+    p[:, 0] += 1.1 * mouth * ease(-20, 15, x)
+    p[:, 2] += 0.47 * mouth * np.exp(-(((h - 1462) / 3.3) ** 2)) * ease(17, 5, a)
+    # Draw the lid at the temple down over the far iris and lift the
+    # inner corner on the nearer side. Keep the two profiles asymmetric.
+    temple = np.exp(-(((h - 1537) / 7.2) ** 2)) * band
+    p[:, 1] += temple * (1.13 * ease(-31, -42, x) - 0.46 * ease(34, 18, a) * ease(10, 17, x))
+    p[:, 2] += 0.56 * band * np.exp(-(((arch - 2.4) / 3.55) ** 2))
+    # Sidewall, alar groove, reflected light on the end of the nose.
+    p[:, 0] -= 1.25 * (x / 9.0) * nose * np.exp(-((x / 13.5) ** 2) - ((h - 1513) / 17) ** 2)
+    p[:, 1] -= 1.3 * nose * np.exp(-(((x + 2) / 5.9) ** 2) - ((h - 1495) / 6) ** 2)
+    p[:, 2] -= 1.04 * nose * np.exp(-(((a - 7.6) / 4.3) ** 2) - ((h - 1514.0) / 13.2) ** 2)
+    p[:, 2] -= 0.98 * nose * np.exp(-(((a - 15.9) / 2.9) ** 2) - ((h - 1501.0) / 8.1) ** 2)
+    # Place the eyelid roll just over the top third of the iris.
+    p[:, 1] += 1.30 * band * np.exp(-(((arch - 0.5) / 2.7) ** 2)) * ease(48, 35, a)
+    p[:, 1] -= 0.48 * band * np.exp(-(((h - lower - 0.5) / 2) ** 2))
+    # Relax the commissures and the sides of the chin. Give the mouth's
+    # two corners a small difference in height without opening the cheek.
+    p[:, 2] -= 1.86 * mouth * np.exp(-(((a - 7.8) / 11.6) ** 2) - ((h - 1472) / 6.1) ** 2)
+    p[:, 1] += 0.48 * mouth * ease(4, 17, x) * ease(36, 23, x)
+    p[:, 2] += 2.76 * mouth * np.exp(-(((a - 22.8) / 6) ** 2))
+    p[:, 1] += 1.5 * ease(45, 101, -y) * ease(1453, 1418, h) * ease(1390, 1420, h)
+    p[:, 2] -= 3.66 * np.exp(-(((h - 1438) / 24) ** 2)) * ease(65, 121, -y)
+    relax = ease(128, 145, -y) * ease(12, 26, a) * ease(40, 25, a) * np.exp(-(((h - 1466) / 7.7) ** 2))
+    for _ in range(11):
+        mean = np.stack([np.bincount(row, weights=c[col], minlength=len(v)) / den for c in p.T], 1)
+        p += (0.71 * relax[:, None]) * (mean - p)
+    # Roll the lower eyelid gently under the iris, and relax the furrow of the nose.
+    p[:, 1] += 0.82 * band * np.exp(-(((h - lower + 0.1) / 2.2) ** 2))
+    p[:, 1] -= 0.44 * band * np.exp(-(((h - upper_lid + 0.3) / 2.2) ** 2))
+    p[:, 1] += 0.63 * mouth * np.exp(-(((x - 13) / 7.5) ** 2))
+    p[:, 2] -= 1.4 * nose * np.exp(-(((h - 1501) / 10.3) ** 2) - ((a - 16) / 4.3) ** 2)
+    # A rounded turn at the cheek extends to the corner of the eye.
+    p[:, 0] -= 3.1 * np.exp(-(((h - 1521) / 61) ** 2)) * ease(-30, -70, x)
+    p[:, 0] += 2.1 * ease(31, 59, x) * np.exp(-(((h - 1524) / 37) ** 2))
+    # A wide upper temple supports the sheer veil directly. Without
+    # this mass the inner return of the mantle shows between silk and skin.
+    temple = ease(1541, 1594, h) * ease(1646, 1609, h) * ease(-14, -60, x)
+    p[:, 0] -= 16.1 * temple
+    p[:, 2] += 9.5 * temple * ease(38, 110, -y)
+    # The far cheek runs into the jaw without a notch below the lower lip.
+    p[:, 0] += 2.7 * ease(-28, -52, x) * ease(62, 116, -y) * np.exp(-(((h - 1449) / 25) ** 2))
+    # The vermilion follows a shallow asymmetric arc.
+    p[:, 1] -= 1.88 * mouth * np.exp(-(((x - 20.7) / 6.15) ** 2))
+    p[:, 1] += 1.04 * mouth * np.exp(-(((x - 10.1) / 6.95) ** 2))
+    p[:, 1] += 0.85 * mouth * np.exp(-(((x + 8.8) / 7.6) ** 2))
+    # The crease falls very slightly at the outer corner, with a softer
+    # curvature of the lower lid below the cornea.
+    upper_edge = np.exp(-(((h - upper_lid - 0.9) / 4.9) ** 2))
+    p[:, 1] += 1.74 * band * ease(30, 43, x) * upper_edge
+    p[:, 1] -= 0.98 * band * ease(44, 27, a) * upper_edge
+    p[:, 1] -= 1.12 * band * ease(30, 43, a) * np.exp(-(((h - lower) / 2.78) ** 2))
+    p[:, 2] += 1.11 * band * np.exp(-(((h - lower + 1.6) / 2.78) ** 2)) * ease(29, 40, a)
+    p[:, 1] -= 0.41 * band * np.exp(-(((a - 30) / 7.1) ** 2) - ((h - lower) / 3.5) ** 2)
+    # Set the alar base into the cheek. Define a separate soft groove
+    # for the nostril instead of a continuous bulb beneath the bridge.
+    p[:, 2] -= 0.74 * nose * np.exp(-(((h - 1495.5) / 3.0) ** 2) - ((a - 7.3) / 4.2) ** 2)
+    p[:, 2] += 0.88 * nose * np.exp(-(((h - 1500.5) / 3.9) ** 2) - ((a - 7.4) / 3.7) ** 2)
+    p[:, 1] += 0.91 * nose * np.exp(-(((h - 1498.0) / 4.8) ** 2) - ((a - 13.8) / 5.5) ** 2)
+    p[:, 2] += 1.06 * nose * np.exp(-(((h - 1513) / 14.0) ** 2) - ((x + 2) / 5.8) ** 2)
+    # The shaded cheek slopes into the side of the neck.
+    p[:, 1] -= 0.88 * ease(30, 50, x) * ease(128, 67, -y) * np.exp(-(((h - 1435) / 30.0) ** 2))
+    p[:, 0] -= 2.31 * ease(26, 54, x) * ease(71, 113, -y) * np.exp(-(((h - 1442) / 29.0) ** 2))
+    # Trace the fitted contact of the lips, keeping the two corners at
+    # different heights. The pull is shared by the surrounding muscles.
+    pull = curve(
+        [
+            [-40, 0],
+            [-26, 0],
+            [-20, -0.38],
+            [-14, -0.99],
+            [-9, -0.75],
+            [-4, -0.43],
+            [0, -0.85],
+            [4, -1.53],
+            [8, -1.36],
+            [11, -1.19],
+            [14, -0.11],
+            [17, 1.62],
+            [20, 2.87],
+            [22, 2.18],
+            [24, 1.13],
+            [28, 0.22],
+            [36, 0],
+        ],
+        x,
+    )[:, 0]
+    p[:, 1] += pull * np.exp(-(((h - 1466) / 10.9) ** 2)) * ease(123, 139, -y)
+    p[:, 2] += 0.77 * np.exp(-(((h - 1462) / 5.1) ** 2) - ((x + 4.5) / 11.2) ** 2) * ease(138, 152, -y)
+    p[:, 0] -= 15.2 * ease(-11, -65, x) * ease(1394, 1326, h) * ease(1245, 1311, h)
+    # In profile the tip has a short turn beneath it. Blend the alae into
+    # the cheek and soften the transition from the bridge to the eyebrows.
+    p[:, 2] -= nose * (
+        3.05 * np.exp(-(((h - 1516) / 11.0) ** 2) - (a / 9.0) ** 2)
+        + 1.24 * np.exp(-(((h - 1500) / 8.0) ** 2) - (a / 5.1) ** 2)
+        + 1.72 * np.exp(-(((h - 1499) / 8.7) ** 2) - ((a - 13.4) / 5.4) ** 2)
+    )
+    p[:, 1] -= 1.85 * nose * np.exp(-(((h - 1499.1) / 8.4) ** 2) - (a / 8.4) ** 2)
+    p[:, 2] += 2.45 * nose * np.exp(-(((h - 1502) / 11.0) ** 2) - ((a - 20.1) / 5.4) ** 2)
+    # Balance the profile of the lips against the chin. Preserve the
+    # contact of the lips and the small hollow below the lower lip.
+    lower_face = ease(101, 134, -y) * ease(36, 17, a)
+    p[:, 2] -= lower_face * (
+        2.8 * np.exp(-(((h - 1475) / 11.5) ** 2))
+        + 1.38 * np.exp(-(((h - 1465) / 11.5) ** 2))
+        + 2.35 * np.exp(-(((h - 1437) / 18.4) ** 2))
+    )
+    p[:, 2] += 3.94 * ease(74, 120, -y) * np.exp(-(((a - 31.0) / 12.4) ** 2) - ((h - 1455) / 27.2) ** 2)
+    # Fair broad areas of the jaw and the side of the neck. The lips,
+    # ear, front of the chin and lower eyelid do not participate.
+    below = ease(1484, 1433, h) * ease(1334, 1391, h)
+    soften = below * ease(22, 45, a) * ease(-18, 42, -y)
+    for _ in range(19):
+        mean = np.stack([np.bincount(row, weights=c[col], minlength=len(p)) / den for c in p.T], 1)
+        p += (0.61 * soften[:, None]) * (mean - p)
+    # Soften the silhouette under the cheekbone and articulate the turn
+    # from the corner of the jaw toward the chin.
+    jaw = ease(22, 51, a) * ease(146, 92, -y) * ease(-28, 53, -y)
+    p[:, 0] += (
+        np.sign(x)
+        * jaw
+        * (4.1 * np.exp(-(((h - 1454.0) / 17.0) ** 2)) - 1.8 * np.exp(-(((h - 1485.0) / 15.0) ** 2)))
+    )
+    p[:, 2] += 2.6 * jaw * np.exp(-(((h - 1453.0) / 26.0) ** 2))
+    p[:, 1] += (
+        1.7 * ease(1418.0, 1431.0, h) * ease(1453.0, 1434.0, h) * ease(75, 121, -y) * ease(37, 17, a)
+    )
     obj = part("Visage • head and neck", p, f, "Carnation", flesh(v))
     for sign in [-1, 1]:
         eyes(sign)
-    sphere, fs = globe((0, -138.5, 1466), (25, 10, 5))
-    part("Lèvres • inner shadow", fit_face(sphere), fs, "Carnation", [146, 77, 43])
+    sphere, fs = globe((0, -132.5, 1466.4), (26.7, 6.3, 5.7), 48, 28)
+    part("Lèvres • inner shadow", fit_face(sphere), fs, "Carnation", [109, 61, 29])
     return obj, (p, f)
 
 
@@ -563,22 +566,22 @@ def hair(head):
         [-1.4, 664],
         [-1.04, 645],
         [-1.01, 516],
-        [-0.989, 420],
-        [-0.964, 339],
-        [-0.902, 275],
-        [-0.817, 258],
-        [-0.644, 243],
-        [-0.401, 234],
-        [-0.22, 232],
-        [0.06, 237],
-        [0.164, 246],
+        [-1.005, 420],
+        [-1.001, 334],
+        [-0.918, 271],
+        [-0.837, 248],
+        [-0.677, 236],
+        [-0.42, 229],
+        [-0.254, 229],
+        [0.06, 239],
+        [0.164, 251],
         [0.284, 258],
         [0.394, 288],
         [0.429, 350],
         [0.461, 404],
         [0.513, 493],
-        [0.649, 599],
-        [0.86, 695],
+        [0.608, 638],
+        [0.74, 705],
         [1.06, 682],
         [1.28, 664],
         [1.58, 663],
@@ -594,12 +597,16 @@ def hair(head):
     rows, cols = 56, len(meridians)
     a = np.array(meridians)[None, :]
     limit = curve(rim, a)[:, :, 0]
+    limit += (1.14 * np.sin(14 * a) + 0.56 * np.cos(33 * a)) * ease(344, 231, limit)
     limit += ease(545, 675, limit) * (15 * np.sin(8 * a + 0.7) + 9 * np.sin(15 * a))
     # Use the same spacing over the skull and finer sampling around the rim.
     f = np.linspace(0.004, 1, rows)[:, None]
     yy = 154 + (limit - 154) * f**1.62
     cx, rx, rz, cz = curve(profile, yy).transpose(2, 0, 1)
     rz -= ease(174, 214, yy) * ease(330, 216, yy) * 29 * ease(0.32, 0.95, np.cos(a))
+    # Ease the strands from the crown into the turn of the brow.
+    rz -= 11.3 * np.exp(-(((yy - 185.0) / 24.0) ** 2)) * ease(0.08, 0.85, np.cos(a))
+    rz += 3.2 * np.exp(-(((yy - 218.0) / 12.0) ** 2)) * ease(0.48, 0.88, np.cos(a))
     flow = ease(237, 580, yy)
     theta = a + 0.056 * flow * np.sin(yy * 0.039 + 3 * a) + 0.018 * np.sin(a * 5 + yy * 0.016)
     rib = 1.05 * np.cos(19 * theta) + 0.46 * np.sin(32 * theta) + 0.26 * np.cos(43 * theta)
@@ -610,8 +617,26 @@ def hair(head):
     dz -= ease(560, 735, yy) * ease(-0.02, -0.75, np.cos(a)) * 36
     dz -= ease(400, 577, yy) * ease(-0.49, -1.22, np.sin(a)) * ease(0, 100, dz) * 55
     dz += ease(398, 610, yy) * ease(0.3, 0.76, np.sin(a)) * ease(0, 90, dz) * 34
+    # Widen the part above the temples and turn the veil inward at the jaw.
+    opening = ease(175, 277, yy) * ease(432, 353, yy) * ease(64, 146, cz + dz)
+    dx += opening * (20 * ease(0, 62, dx) - 8 * ease(-30, -97, dx))
+    dx += 4 * ease(371, 471, yy) * ease(696, 533, yy) * ease(-40, -103, dx)
+    dx -= 6.9 * ease(379, 494, yy) * ease(666, 516, yy) * ease(14, 67, dx) * ease(148, 227, cz + dz)
+    dx += 12.2 * ease(-19, -125, dx) * ease(369, 532, yy) * ease(768, 604, yy) * ease(41, 119, dz + cz)
+    # The left bunch is tucked back beside the far eye.
+    dx += 5.9 * ease(-92, -166, dx) * np.exp(-(((yy - 333.0) / 62.0) ** 2))
+    dx += 7.3 * ease(12, 68, dx) * np.exp(-(((yy - 564) / 69) ** 2)) * ease(52, 141, cz + dz)
     # Tailor the lower waves over the outer shoulder.
     dx += np.sign(dx) * ease(532, 667, yy) * ease(90, 145, abs(dx)) * 21
+    # The crown slopes into the veil on the near side. The far
+    # temple tucks inward to reveal the shaded corner of the eye.
+    dx += ease(90, 148, dx) * (
+        9.7 * np.exp(-(((yy - 422.0) / 119.0) ** 2)) + 5.3 * np.exp(-(((yy - 257.0) / 66.0) ** 2))
+    )
+    dx += ease(-92, -143, dx) * (
+        8.2 * np.exp(-(((yy - 375.0) / 37.0) ** 2)) + 4.6 * np.exp(-(((yy - 235.0) / 26.0) ** 2))
+    )
+    dx += 11.7 * ease(4, 61, dx) * ease(395, 555, yy) * ease(784, 689, yy) * ease(39, 132, cz + dz)
     # Seat the hairline on the actual brow and temples. Solve against the
     # sculpt rather than letting the rounded lip hang above the forehead.
     skull = BVHTree.FromPolygons(head[0].tolist(), head[1])
@@ -713,7 +738,7 @@ def comb(surface, angles, lock, skull):
             b = 1.011 - 2.513 * u
             root = up * np.cos(b) + gaze * np.sin(b)
             a = (-0.775 if sign < 0 else 0.378) + sign * (2.438 * u + 0.09 * np.sin(4 * u))
-            down = 0.38 + 0.53 * u + 0.31 * rng.random()
+            down = 0.38 + 0.55 * u + 0.31 * rng.random()
             last = unit(np.array([np.sin(a), down, np.cos(a)]))
             t = np.linspace(0, 1, 40)
             scale = np.sin(t * np.pi)
@@ -744,7 +769,7 @@ def comb(surface, angles, lock, skull):
             phi = a + sign * (0.054 + 0.184 * rng.random()) * t
             u = meridian(angles, a)
             start = np.interp(u, np.arange(ncols), surface[-1, :, 1])
-            wisps = rng.uniform(3.6, 12.3) + 2.3 * np.cos(i * 0.211)
+            wisps = rng.uniform(3.2, 10.3) + 2.6 * np.cos(i * 0.211)
             h = start + wisps - t * (wisps + 12.4 + rng.random() * 14) + 0.7 * np.sin(10 * t + 3 * a)
             path = np.array([on_scalp(an, v) for an, v in zip(phi, h, strict=True)])
             path[:, 1] = h
@@ -755,7 +780,9 @@ def comb(surface, angles, lock, skull):
             path[:, 2] += -0.68 + 1.42 * ease(0, 0.19, t) - 3.6 * ease(0.55, 1, t)
             for _ in range(2):
                 path[1:-1] = 0.27 * (path[2:] + path[:-2]) + 0.46 * path[1:-1]
-            lock(path, 0.14 + 0.28 * rng.random(), [0, 0, 1], i, 1.06 + 0.67 * rng.random(), 0.42, True)
+            lock(
+                path, 0.112 + 0.184 * rng.random(), [0, 0, 1], i, 1.06 + 0.67 * rng.random(), 0.42, True
+            )
 
 
 def ringlets(surface, angles, skull):
@@ -842,9 +869,9 @@ def ringlets(surface, angles, skull):
                 [421, 334, 152],
                 [482, 348, 143],
                 [526, 351, 132],
-                [568, 364, 136],
-                [608, 353, 145],
-                [651, 341, 157],
+                [568, 371, 144],
+                [612, 360, 151],
+                [651, 343, 159],
                 [695, 329, 182],
                 [756, 298, 192],
             ]
@@ -855,9 +882,9 @@ def ringlets(surface, angles, skull):
                 [321, 545, 192],
                 [408, 554, 189],
                 [489, 544, 181],
-                [576, 569, 158],
-                [636, 587, 177],
-                [714, 589, 201],
+                [576, 560, 183],
+                [636, 574, 184],
+                [714, 560, 233],
                 [758, 636, 207],
             ]
         )
@@ -871,13 +898,20 @@ def ringlets(surface, angles, skull):
             wave = 0.054 * y + 0.73 * i + sign * 0.66 * np.sin(0.033 * y + i)
             x += sign * (i * 4.67 + np.sin(wave) * (3.84 + 8.7 * c))
             x += 1.9 * np.cos(wave * 2.3) * ease(316, 418, y)
-            z += -2 + i * (-1.2) + np.sin(y * 0.051 + 1.3 * i) * c * 11
+            z += -2 - i * 1.2 + np.sin(y * 0.051 + 1.3 * i) * c * 11
+            x += (sign * 10.9 if sign > 0 else 2.1) * ease(270, 346, y) * ease(443, 355, y)
+            if sign < 0:
+                x += (1.5 + 0.88 * i) * np.exp(-(((y - 345.0) / 43.0) ** 2))
+            if sign > 0:
+                x += (13 + 3 * np.cos(i)) * ease(390, 558, y) * ease(775, 680, y)
             # Anchor the tendrils at the temples so the roots meet the main mass.
             if sign < 0:
-                x += ease(370, 274, y) * i * 2.45
+                x += ease(370, 274, y) * i * 1.76
                 z -= ease(376, 253, y) * i * 1.7
-                x += 4.4 * ease(293, 414, y) * ease(666, 489, y)
+                x += 4.9 * ease(293, 414, y) * ease(666, 489, y)
                 z += 7.6 * ease(290, 376, y) * ease(537, 441, y)
+                z -= (11.2 + 0.91 * i) * ease(295, 351, y) * ease(539, 445, y)
+                x += (4.5 - 0.62 * i) * ease(364, 440, y) * ease(551, 476, y)
             lock(
                 np.column_stack((x, y, z)),
                 [2.4, 7, 10, 4, 5.4, 12, 4, 8, 2][i],
@@ -897,6 +931,143 @@ def ringlets(surface, angles, skull):
                 fine_x = x - 6 * sign + np.sin(y * 0.15 + i) * 1.6
                 fine_z = z + 6.7 + 4.1 * np.sin(0.09 * y + 2 * i)
                 lock(np.column_stack((fine_x, y, fine_z)), 0.81, [0, 0, 1], i + 0.8, 1.47)
+    # A separate fall of hair lies behind the turn of the jaw and settles
+    # over the left shoulder. It is rooted above the ear and follows the
+    # curved neckline instead of tracing the outer contour of the dress.
+    nape = [
+        [310, 351, 81],
+        [380, 354, 93],
+        [441, 376, 104],
+        [487, 403, 108],
+        [518, 414, 102],
+        [550, 426, 97],
+        [572, 432, 90],
+        [598, 419, 94],
+        [639, 392, 91],
+        [688, 362, 95],
+        [721, 347, 99],
+    ]
+    for i in range(10):
+        y = np.linspace(310 + 4 * i, 695 - 29 * np.cos(3.4 * i), 56)
+        x, z = curve(nape, y).T
+        flow = ease(342, 504, y)
+        sway = np.sin(0.041 * y + 1.52 * i)
+        x += (
+            4.1 * sway * flow
+            - 4.65 * i
+            - 21 * ease(555, 632, y) * ease(714, 636, y)
+            + 2.8 * np.sin(0.072 * y + i)
+        )
+        z += 1.6 * i + sway * 4.2 + 2.0 * np.cos(0.09 * y + i)
+        lock(
+            np.column_stack((x, y, z)),
+            6.1 + 1.3 * np.cos(i),
+            [0, 0, 1],
+            i + 0.47,
+            0.76 + 0.13 * np.cos(4 * i),
+            0.66,
+        )
+        lock(
+            np.column_stack((x + 3.7 + np.sin(0.09 * y + 2 * i) * 2, y, z + 6.7)),
+            0.98,
+            [0, 0, 1],
+            i + 0.21,
+            1.34,
+            0.52,
+            True,
+        )
+    # Loose curls close the hollow just below the far ear. They start
+    # behind the tendrils and turn back towards the nape at the collar.
+    for i in range(6):
+        t = np.linspace(0, 1, 49)
+        y = 353.0 + i * 4.1 + (292.0 + 17.0 * np.cos(i * 2.2)) * t
+        curl = 5.1 * np.sin(0.038 * y + 1.6 * i) + 2 * np.cos(0.101 * y + 0.45 * i)
+        x = 329.0 + 5.2 * i + curl + 14.4 * ease(396, 481, y) - 25 * ease(541, 621, y)
+        z = 124.0 + 6 * np.cos(0.06 * y + 0.61 * i) - i * 3.9 + 19 * t
+        path = np.column_stack((x, y, z))
+        lock(path, 9.6 + 1.27 * np.cos(i), [0, 0, 1], i + 0.23, 0.86 + 0.11 * np.sin(i), 0.68)
+    # Light catches small wisps where the veil falls over the clavicle.
+    for side in (-1, 1):
+        for i in range(16):
+            t = np.linspace(0.0, 1.0, 47)
+            drift = ease(0.12, 0.95, t)
+            y = 435 + i * 3.2 + (268.0 + 26 * np.cos(i * 3.31)) * t
+            curl = (
+                np.sin((0.061 + 0.008 * np.sin(i)) * y + 0.783 * i)
+                + 0.57 * np.cos(0.039 * y + 1.93 * i)
+                + 0.19 * np.sin(0.134 * y + i)
+            )
+            if side < 0:
+                x = 347.0 - i * 1.83 + 33.0 * np.sin(t * 2.43) + 3.6 * curl - 44 * drift
+                z = 120.0 - 2.64 * i + 4 * curl + drift * 2.1 * i
+            else:
+                x = 578.0 + 3.46 * i + (4.2 + 4.4 * t) * curl - 20.4 * t
+                z = 182.0 + 1.36 * i + 4.8 * curl + 34 * drift - 48 * ease(709, 769, y)
+            lock(
+                np.column_stack((x, y, z)),
+                0.84 + 0.4 * np.sin(i * 0.78),
+                [0, 0, 1],
+                i + 0.67,
+                1.31 + 0.26 * np.cos(i),
+                0.56,
+                True,
+            )
+    for i in range(11):
+        y = np.linspace(451 + 6 * i, 804 + 19 * np.cos(i), 59)
+        wave = np.cos(y * 0.043 + 0.79 * i) + 0.44 * np.cos(y * 0.107 + 1.26 * i)
+        flow = ease(492, 694, y)
+        x = (
+            569.0
+            + i * 6.22
+            + 10.1 * np.sin(y * 0.023 + i * 0.23)
+            + wave * (3.0 + 3.4 * flow)
+            - 26 * ease(655, 786, y)
+        )
+        z = 151.0 + flow * (65.0 + 1.7 * i) + wave * 4.48 - 88 * ease(719, 794, y)
+        lock(
+            np.column_stack((x, y, z)),
+            6.7 + 1.8 * np.cos(0.93 * i),
+            [0, 0, 1],
+            i + 0.29,
+            1.07 + 0.24 * np.sin(i),
+            0.53,
+            True,
+        )
+    # Give the thin veil a broken edge where the hair curls over the
+    # far temple. The first and last points turn into the larger locks.
+    for i in range(10):
+        t = np.linspace(0, 1, 39)
+        v = 196.0 + i * 1.96 + 173.0 * t
+        u, d = curve(
+            [
+                [183, 371, 104],
+                [218, 348, 94],
+                [250, 329, 89],
+                [268, 316, 80],
+                [292, 310, 78],
+                [313, 309, 70],
+                [336, 312, 65],
+                [355, 302, 70],
+                [399, 301, 81],
+            ],
+            v,
+        ).T
+        sway = np.sin(np.pi * t)
+        u += (
+            0.94 * i
+            - 5.1 * sway
+            + (2.4 * np.cos(8 * t + 1.4 * i) + 1.6 * np.sin(21 * t + 0.73 * i)) * sway
+        )
+        d += 10.1 * np.sin(0.72 * i + 3 * t) * sway
+        lock(
+            lift(u, v, d),
+            0.46 + 0.19 * np.cos(i * 0.78),
+            [0, 0, 1],
+            i + 0.8,
+            1.21 + 0.23 * np.sin(i),
+            0.68,
+            True,
+        )
     locks = part(
         "Boucles • layered locks", np.concatenate(vertices), faces, "Chevelure", np.concatenate(tones)
     )
@@ -910,23 +1081,23 @@ def left_fingers(flat, x, y, reach, rest):
     # cross-section keeps each pad round even as it turns under the rail.
     guides = [
         [
-            [0, 354, 1245, 483],
-            [0.33, 336, 1249, 502],
-            [0.59, 314, 1268, 514],
-            [0.8, 302, 1286, 513],
-            [1, 302, 1308, 508],
+            [0, 354, 1245, 484],
+            [0.32, 337, 1247, 500],
+            [0.58, 316, 1264, 512],
+            [0.83, 302, 1282, 511],
+            [1, 302, 1301, 504],
         ],
         [
             [0, 342, 1228, 494],
-            [0.29, 306, 1237, 520],
-            [0.52, 284, 1250, 530],
-            [0.74, 271, 1280, 524],
-            [1, 278, 1323, 504],
+            [0.26, 309, 1240, 523],
+            [0.49, 289, 1257, 532],
+            [0.78, 274, 1288, 527],
+            [1, 278, 1321, 504],
         ],
         [
             [0, 332, 1204, 495],
-            [0.30, 295, 1212, 508],
-            [0.53, 267, 1229, 516],
+            [0.30, 296, 1211, 508],
+            [0.53, 267, 1231, 516],
             [0.79, 247, 1258, 511],
             [1, 253, 1296, 502],
         ],
@@ -967,6 +1138,102 @@ def left_fingers(flat, x, y, reach, rest):
         w = ease(113, 144, r)[:, None]
         flat[active] += w * (posed - flat[active])
     return flat.T
+
+
+def settle_fingers(p, u, v, d, x, reach, thumb, rest, top):
+    # Hold each phalanx close to its neighbour, turning the pads over
+    # the wrist and chair. Weights widen at the root to include the web.
+    # Each row gives the length along a digit, then offsets along X, Y, Z.
+    upper = [
+        [[75, 0, 0, 0], [98, 0, -7, -5], [122, 5, -14, 1], [144, 9, -6, 13], [166, 2, 4, 10]],
+        [
+            [74, 0, 0, 0],
+            [103, 0, 1, 1],
+            [122, 1, 2, 4],
+            [145, -4.5, 3.5, 7],
+            [182, -2, -6.4, 4],
+            [192, 1, -4, -6],
+        ],
+        [
+            [72, 0, 0, 0],
+            [110, -2, 4, 4],
+            [134, -3, 8, 2],
+            [165, -5, 5, -8],
+            [194, -4, 0, -12],
+            [206, -1, 2, -10],
+        ],
+        [
+            [69, 0, 0, 0],
+            [94, 1, 1, 0],
+            [117, -3, 8, -3],
+            [142, -5, 9, -7],
+            [172, -4, 11, -15],
+            [188, -5, 5, -14],
+        ],
+    ]
+    lower = [
+        [
+            [87, 0, 0, 0],
+            [108, -1, 0, 0],
+            [122, -5.7, -2.8, 2],
+            [137, -3, -16, 0],
+            [157, 8, -16, 3],
+            [165, 8, -19, 7],
+        ],
+        [
+            [78, 0, 0, 0],
+            [105, 0, 0, 0],
+            [126, 4, 2.7, 10.1],
+            [142, 4, 0, 10],
+            [158, 3, 2, 4],
+            [174, 1, 1, 2],
+            [191, 0, -2, 1],
+        ],
+        [
+            [79, 0, 0, 0],
+            [109, -1, -1, 1],
+            [129, 1.5, 1, 0],
+            [152, 10, 9, 5],
+            [180, 5, 4, 4],
+            [204, 7, 1, 6],
+        ],
+        [
+            [88, 0, 0, 0],
+            [110, -3, 2, 0],
+            [134, 1, 5, -2],
+            [153, 9, 6, 9],
+            [175, 8, 7, 17],
+            [187, 2, 5, 17],
+        ],
+    ]
+    dx = x[:, None] - rest
+    width = 2.7 + ease(140, 104, reach) * 12.5
+    weights = np.exp(-0.5 * (dx / width[:, None]) ** 2)
+    weights /= np.maximum(weights.sum(axis=1, keepdims=True), 1e-18)
+    delta = np.zeros_like(p)
+    for i, table in enumerate(upper if top else lower):
+        delta += curve(table, reach) * weights[:, i : i + 1]
+    delta *= 1 - thumb[:, None]
+    if top:
+        delta += thumb[:, None] * ease(40, 90, reach)[:, None] * [-3, -3, -8]
+        delta[:, 2] -= 13.35 * ease(7, 53, reach) + 5.4 * ease(106, 182, reach)
+    else:
+        # Follow the crease between the last two fingers into the knuckle.
+        rim = ease(1255, 1233, v) * ease(1192, 1224, v) * ease(480, 526, d)
+        delta[:, 1] += 2.9 * rim * ease(359, 315, u) * ease(273, 312, u)
+        delta += thumb[:, None] * ease(52, 114, reach)[:, None] * [22, 4, -1]
+        delta[:, 1] += (
+            2.65
+            * ease(340, 284, u)
+            * ease(186, 247, u)
+            * ease(1176, 1204, v)
+            * ease(1263, 1220, v)
+            * ease(536, 497, d)
+        )
+        delta[:, 1] += 3.06 * ease(1241, 1260, v) * ease(295, 340, u) * ease(420, 376, u)
+    du, dv, dd = delta.T
+    p += lift(u + du, v + dv, d + dd) - lift(u, v, d)
+    return p
 
 
 def hands():
@@ -1038,17 +1305,17 @@ def hands():
     cuticle = np.exp(-(((shape - 1.13) / 0.39) ** 2)) * dorsal
     y += 0.55 * cuticle - (0.54 + 0.52 * ease(1, 8, along)) * nail
     pigment = mix(pigment, [183, 103, 57], 0.26 * ease(80, 177, reach))
-    pigment = mix(pigment, [246, 186, 118], 0.26 * ease(114, 168, reach) * ease(10, 0, y))
-    pigment = mix(pigment, [127, 64, 32], 0.46 * cuticle)
-    pigment = mix(pigment, [229, 151, 108], 0.62 * nail)
-    pigment = mix(pigment, [249, 184, 132], 0.62 * nail * ease(3.6, 6.8, along))
+    pigment = mix(pigment, [246, 186, 118], 0.45 * ease(114, 168, reach) * ease(10, 0, y))
+    pigment = mix(pigment, [127, 64, 32], 0.28 * cuticle)
+    pigment = mix(pigment, [204, 123, 60], 0.54 * nail)
+    pigment = mix(pigment, [229, 153, 85], 0.46 * nail * ease(3.6, 6.8, along))
     pigment = mix(pigment, [123, 63, 31], 0.58 * ease(179, 195, reach) * (1.0 - nail))
     # Separate the knuckles and metacarpal tendons under the dorsal skin.
     ray = across * 0.306 + 0.19 * np.sin(reach * 0.053)
     knuckles = ease(29, 96, reach) * ease(132, 97, reach) * ease(13, -3, y) * (1 - thumb)
     ridge = np.cos(ray) + 0.52 * np.cos(0.58 * ray + 0.34)
-    y -= 1.01 * ridge * knuckles
-    pigment *= 1.0 + (0.073 * ridge * knuckles)[:, None]
+    y -= 0.77 * ridge * knuckles
+    pigment *= 1.0 + (0.012 * ridge * knuckles)[:, None]
     for top in (False, True):
         if top:
             # The right hand crosses the left wrist. Bring the last two
@@ -1089,6 +1356,73 @@ def hands():
             v -= 6 * centre
             v += 11.0 * thumb * ease(62, 96, reach)
             d -= 6.2 * thumb * ease(65, 95, reach)
+            # The thumb lies against the index metacarpal. Narrow the
+            # silhouette at the base so the fingers fall in one gesture.
+            tuck = curve(
+                [
+                    [195, 2],
+                    [280, 2],
+                    [329, -0.2],
+                    [363, 12],
+                    [402, 27],
+                    [432, 32],
+                    [462, 25],
+                    [498, 4],
+                    [533, 0],
+                ],
+                u,
+            )[:, 0]
+            v += tuck * ease(1156, 1061, v)
+            # A shallower tilt at the wrist, then a slow turn over the cuff.
+            roll = ease(252, 314, u) * ease(410, 319, u)
+            v -= 10.2 * roll * ease(1083, 1144, v)
+            d += 8.5 * roll
+            # The palm rolls onto the wrist below the thumb. A soft tilt
+            # of the near knuckles makes the fingers overlap in projection.
+            v += (
+                10.1 * ease(338, 390, u) * ease(459, 423, u)
+                + 6.5 * ease(272, 315, u) * ease(386, 335, u)
+            ) * ease(1064, 1149, v)
+            v -= 8.1 * ease(261, 298, u) * ease(382, 327, u) * ease(1095, 1066, v)
+            v -= 3.7 * thumb * ease(112, 71, reach) * ease(24, 53, reach)
+            d += 6.2 * ease(61, 103, reach) * (1.0 - thumb)
+            d -= 5.2 * thumb
+            u -= 6.6 * (1.0 - thumb) * ease(30, -25, x) * ease(45, 102, reach) * ease(197, 153, reach)
+            v -= 6.8 * ease(118, 165, reach) * ease(35, -23, x)
+            u += 5.7 * little * ease(140, 165, reach)
+            v -= 3.2 * little * ease(133, 164, reach)
+            u -= 3.3 * index * ease(143, 177, reach) * (1 - thumb)
+            v += 2.6 * index * ease(145, 186, reach) * (1 - thumb)
+            u -= 10.7 * ease(108, 170, reach) * ease(6, -31, x)
+            u += 4 * tip * index
+            v += 7 * ease(118, 182, reach) * ease(39, 6, x) * ease(-44, -20, x)
+            d += 4.8 * ease(70, 119, reach) * ease(29, 0, x)
+            d += 22.0 * thumb * ease(34, 65, reach)
+            v -= 4.4 * thumb * ease(51, 96, reach)
+            v += 7.8 * ease(38, 8, reach) * ease(1105, 1054, v)
+            v -= 9 * ease(16, -2, reach) * ease(1096, 1148, v)
+            u -= 6.6 * ease(65, 118, reach) * ease(189, 140, reach) * ease(59, 11, x)
+            v += 6.3 * ease(133, 181, reach) * ease(16, 44, x) * (1 - thumb)
+            v += (
+                6.2 * ease(249, 221, u)
+                + 6.4 * np.exp(-(((u - 338) / 20.0) ** 2))
+                - 9.5 * np.exp(-(((u - 289) / 34.0) ** 2))
+                + 11.3 * np.exp(-(((u - 454) / 37.0) ** 2))
+            ) * ease(1137, 1055, v)
+            # The heel of the palm and cuff share a curved contact.
+            v -= 10.3 * ease(1110, 1156, v) * ease(322, 268, u)
+            v += 5.2 * ease(339, 399, u) * ease(470, 421, u) * ease(1060, 1135, v)
+            d += 4.2 * ease(378, 446, u) * ease(1217, 1125, v)
+            v -= 5.4 * ease(496, 544, u) * ease(1237, 1185, v)
+            v += 3.2 * ease(1052, 1082, v) * ease(1154, 1108, v) * ease(350, 434, u)
+            v += 2.9 * ease(1153, 1102, v) * ease(359, 415, u) * ease(489, 431, u)
+            v -= 2.6 * ease(342, 420, u) * ease(510, 457, u) * ease(1060, 1153, v)
+            d += 3.4 * ease(365, 462, u) * ease(1213, 1161, v)
+            u -= 4.3 * ease(282, 317, u) * ease(426, 361, u) * ease(1208, 1146, v)
+            # The extended index curls just below the thumb.
+            u -= 4.8 * ease(1100, 1140, v) * ease(1210, 1162, v) * ease(373, 441, u) * ease(562, 509, u)
+            v += 3.4 * ease(1057, 1098, v) * ease(1178, 1139, v) * ease(392, 460, u)
+            d += 4.2 * ease(344, 432, u) * ease(1211, 1156, v)
             label = "Main droite • upper hand"
         else:
             # The heel of the left hand rests on the polished wood. Curve
@@ -1115,6 +1449,34 @@ def hands():
             v -= 5.4 * ease(99, 114, reach) * ease(135, 122, reach) * little
             v -= 4 * ease(24, -11, cluster) * ease(5, 84, reach) * ease(164, 115, reach)
             u, v, d = left_fingers(np.column_stack((u, v, d)), x, y, reach, rest)
+            # Extend the pads over the polished rail while keeping one
+            # row of knuckles. The little finger recedes beneath the ring.
+            pillar = ease(95, 162, reach) * (1 - thumb)
+            u -= (11 * little + 5.5 * (1 - middle) * (1 - little) + 2.5 * middle * (1 - index)) * pillar
+            d += pillar * (
+                5.8 * middle * (1 - index) + 9.2 * (1 - middle) * (1 - little) - 6.4 * little
+            )
+            v -= (10.5 * little + 3.7 * (1 - middle) * (1 - little)) * pillar
+            u -= 7 * np.exp(-(((v - 1225.0) / 27) ** 2)) * ease(343, 242, u)
+            v -= 6.0 * ease(1243, 1279, v) * ease(332, 300, u)
+            # On the lower hand the first pair of digits turn down,
+            # while the third and fourth turn towards the far edge.
+            u -= 7.1 * pillar * little
+            u += (2.8 * index - 1.2 * middle * (1 - index)) * pillar
+            d += 1.6 * pillar * (1.0 - index) * middle
+            v -= 5.1 * pillar * index
+
+            v += 1.1 * pillar * (1.0 - middle)
+            d -= 53 * ease(357, 487, u) * ease(111, 48, reach)
+            v -= 4.2 * ease(333, 264, u) * ease(1231, 1187, v)
+            d += 3.7 * ease(334, 280, u) * ease(1244, 1200, v)
+            # Ease the bend of the first and second knuckles into the palm.
+            u -= 4.4 * ease(311, 254, u) * ease(1240, 1207, v)
+            v += 3.1 * ease(305, 254, u) * ease(1224, 1268, v)
+            d += 1.9 * ease(340, 300, u) * ease(1243, 1215, v)
+            # The fingers spread a little as they turn over the rail.
+            u -= 5.7 * ease(310, 266, u) * ease(1243, 1201, v)
+            v += 2.4 * ease(308, 262, u) * ease(1252, 1274, v)
             label = "Main gauche • lower hand"
         p = lift(u, v, d)
         w = ease(44, 96, reach) * ease(196, 160, reach)
@@ -1124,17 +1486,28 @@ def hands():
                 [np.bincount(row, weights=c[col], minlength=len(p)) / degree for c in p.T], 1
             )
             p += 0.46 * w[:, None] * (avg - p)
+        p = settle_fingers(p, u, v, d, x, reach, thumb, rest, top)
         # Delicate creases across the finger joints.
         joint = np.exp(-(((reach - (last - 24)) / 2.6) ** 2)) + np.exp(
             -(((reach - (last - 54)) / 3.6) ** 2)
         )
-        pigment_local = mix(pigment, [143, 73, 26], 0.38 * joint * ease(34, 6, y))
+        pigment_local = mix(pigment, [143, 73, 26], 0.24 * joint * ease(34, 6, y))
         if top:
-            margin = 0.52 * ease(22, -32, across) * ease(25, 75, reach) * ease(184, 136, reach)
+            margin = 0.35 * ease(22, -32, across) * ease(25, 75, reach) * ease(184, 136, reach)
             pigment_local = mix(pigment_local, [133, 66, 31], margin)
             pigment_local = mix(pigment_local, [115, 57, 27], 0.3 * ease(25, 2, reach))
-        if not top:
-            pigment_local *= 0.89
-            pigment_local = mix(pigment_local, [114, 62, 29], 0.58 * ease(118, 179, reach))
-            pigment_local = mix(pigment_local, [96, 49, 21], 0.52 * little * phalanx)
+        else:
+            pigment_local *= 1.012
+            pigment_local = mix(pigment_local, [248, 189, 99], 0.39 * ease(106, 142, reach))
+            pigment_local = mix(pigment_local, [114, 62, 29], 0.44 * ease(127, 183, reach))
+            pigment_local = mix(pigment_local, [96, 49, 21], 0.71 * little * phalanx)
+            pigment_local = mix(pigment_local, [85, 44, 21], 0.68 * ease(373, 434, u))
+            pigment_local = mix(
+                pigment_local, [82, 44, 24], 0.8 * ease(1237, 1288, v) * ease(274, 337, u)
+            )
+            pigment_local = mix(
+                pigment_local,
+                [244, 182, 87],
+                0.28 * ease(1203, 1247, v) * ease(1267, 1231, v) * ease(405, 354, u),
+            )
         part(label, p, faces, "Carnation", pigment_local)

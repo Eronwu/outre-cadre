@@ -5,6 +5,7 @@ import { PerspectiveCamera, Vector3 } from 'three'
 import { content, languages } from '../src/content.js'
 import { chair, painter, portraitFov } from '../src/sitter.js'
 import { inspection } from '../src/orbit.js'
+import { studioLens } from '../src/sfumato.js'
 import { terrace } from '../src/space.js'
 
 const file = readFileSync('public/world/joconde-3d.glb')
@@ -159,6 +160,89 @@ test('eye positions match the painting from the easel across aspect ratios', () 
   }
 })
 
+test('a close study is a crop of the painter’s view, even when zoomed into the face', () => {
+  const eye = new Vector3(painter.x, painter.y, painter.z)
+  const points = [
+    [-0.057, 1.279, 0.117],
+    [0.003, 1.277, 0.135],
+    [-0.04, 1.231, 0.152],
+    [-0.03, 1.207, 0.14],
+    [-0.032, 1.177, 0.135],
+    [0.056, 1.26, 0.112],
+    [-0.04, 1.352, 0.117],
+  ].map(([x, y, z]) => new Vector3(chair.x + x, terrace.level + y, chair.z + z))
+  for (const aspect of [390 / 844, 1, 1440 / 960]) {
+    const camera = new PerspectiveCamera(51, aspect, 0.028, 540)
+    const study = inspection({ closeUp: true })
+    const reference = new PerspectiveCamera(portraitFov(aspect), aspect, 0.028, 540)
+    reference.position.copy(eye)
+    reference.updateMatrixWorld()
+    const original = points.map((p) => p.clone().project(reference))
+    for (const zoom of [0, 0.14, -0.28]) {
+      study.dolly(zoom)
+      study.frame(camera)
+      assert(camera.position.distanceTo(eye) < 1e-9)
+      const close = points.map((p) => p.clone().project(camera))
+      const magnification = camera.projectionMatrix.elements[5] / reference.projectionMatrix.elements[5]
+      assert(magnification > 1.7)
+      for (const [i, p] of close.entries()) {
+        assert(Math.abs(p.x) < 1 && Math.abs(p.y) < 1)
+        assert(Math.abs((original[i].x - original[0].x) * magnification - (p.x - close[0].x)) < 1e-8)
+        assert(Math.abs((original[i].y - original[0].y) * magnification - (p.y - close[0].y)) < 1e-8)
+        assert(p.clone().unproject(camera).distanceTo(points[i]) < 1e-8)
+      }
+    }
+  }
+})
+
+test('the studio pass keeps the portal destination and bypasses distant or hidden geometry', () => {
+  const portal = { width: 610, height: 412 }
+  const calls = []
+  let target = portal
+  const renderer = {
+    getRenderTarget: () => target,
+    setRenderTarget: (next) => {
+      target = next
+    },
+    getDrawingBufferSize: (size) => size.set(720, 920),
+    render: (scene, camera) => calls.push({ target, scene, camera }),
+  }
+  const world = {}
+  const origin = new Vector3(chair.x, terrace.level, chair.z)
+  const camera = new PerspectiveCamera(32, 1.5, 0.028, 540)
+  inspection({ closeUp: true }).frame(camera)
+  const render = studioLens(renderer, origin)
+  render(world, camera)
+  assert.equal(calls.length, 2)
+  const frame = calls[0].target
+  assert.equal(frame.width, portal.width)
+  assert.equal(frame.height, portal.height)
+  assert.equal(calls[0].scene, world)
+  assert.equal(calls[1].target, portal)
+  assert.equal(target, portal)
+  // Recover a point on the sitter in local space from the off-axis projection.
+  const pass = calls[1].scene.children[0].material.uniforms
+  assert.equal(pass.depths.value, frame.depthTexture)
+  const chin = new Vector3(-0.026, 1.18, 0.11)
+  const ndc = chin.clone().add(origin).project(camera)
+  assert(ndc.applyMatrix4(pass.unproject.value).distanceTo(chin) < 1e-9)
+  target = null
+  render(world, camera)
+  assert.equal(frame.width, 720)
+  assert.equal(frame.height, 920)
+  assert.equal(target, null)
+  render.release()
+  assert.equal(frame.width, 1)
+  calls.length = 0
+  camera.rotation.y = Math.PI
+  render(world, camera)
+  camera.rotation.y = 0
+  camera.position.z += 10
+  render(world, camera)
+  assert.equal(calls.length, 2)
+  assert(calls.every((call) => call.scene === world && call.target === null))
+})
+
 test('inspection can circle the sitter at both zoom limits without moving the player', () => {
   const initial = { ...painter }
   for (const aspect of [0.462, 1, 1.6]) {
@@ -174,7 +258,14 @@ test('inspection can circle the sitter at both zoom limits without moving the pl
         orbit.turn(Math.PI / 36, 0)
         orbit.frame(camera)
         assert(camera.position.y > terrace.level + 0.24)
-        assert(camera.fov > 25 && camera.fov < 57)
+        // The close lens is narrower than the full-length lens. Neither
+        // extreme may pass through the sculpture or a temple column.
+        const distance = camera.position.distanceTo(
+          new Vector3(chair.x, terrace.level + 1.25, chair.z + 0.06),
+        )
+        assert(distance > 1.3 && distance < 3.45)
+        if (zoom > 0) assert(camera.fov > 9 && camera.fov < 18)
+        else assert(camera.fov > 35 && camera.fov < 60)
         if (camera.position.z < chair.z) behind = true
       }
       assert(behind)

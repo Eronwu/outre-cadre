@@ -12,13 +12,13 @@ This is a free, independent art project with no ads, sponsorship or affiliation 
 
 Use **Step inside** or walk straight ahead. Select **Stand and explore** to step around the sitter. Approach the easel, compass and sealed letter for a historical note, a close look at the painting and an original fictional story. Choose **Painter’s view** to return to the initial composition, or **Back to the gallery** to leave.
 
-From [**Painter’s view**](https://eronwu.github.io/outre-cadre/?view=portrait), choose [**View in 3D**](https://eronwu.github.io/outre-cadre/?view=orbit). Drag to orbit the chair. Scroll, pinch or use the zoom buttons to look closer at the eyelids, crossed fingers and folds of the veil. Press **O** or **Esc** to return to the easel. Only the camera moves around the still figure.
+[**Open the close-up**](https://eronwu.github.io/outre-cadre/?view=orbit) to see the face from the painter’s position. Choosing **View in 3D** from [**Painter’s view**](https://eronwu.github.io/outre-cadre/?view=portrait) starts at an angle so you can see the depth of the face. Drag to orbit the chair. Scroll, pinch or use the zoom buttons to study the eyelids, crossed fingers and folds of the veil. Press **O** or **Esc** to return to the easel. Only the camera moves around the still figure.
 
 | At the easel and in the studio | Behind the sitter |
 | --- | --- |
 | ![Detail of the original painting on the left and the Blender sculpture on the right](docs/screens/comparison.jpg) | ![View behind the sitter in the game](docs/screens/reverse.jpg) |
 
-The comparison shows a detail from Leonardo’s panel on the left and the game’s sculpture on the right, viewed from the same position. The tests check the position of the eyes and the composition. A single painting leaves the exact depth of the face, the profile, the hair at the back and the folds on the far side open to interpretation.
+The comparison pairs a detail of Leonardo’s panel on the left with a render of the game’s sculpture from the easel on the right. Tests check eye positions, perspective and colour differences around the eyes, mouth, jaw and hands. A single painting leaves the depth of the face, the profile, the back of the head and the hidden folds open to interpretation.
 
 | Control | Action |
 | --- | --- |
@@ -72,7 +72,7 @@ PASSAGE_HTML=test-results/online/Passage-711.html npm run test:offline
 
 - **Museum.** One scene unit represents one metre. The two main paintings use their catalogue dimensions. The room, side walls, lighting, position of other paintings and case are estimates from references. Only the *Mona Lisa* can be entered in this chapter.
 - **Painting and portal.** Depth Anything V2 Small supplies a relative depth field for the transition through the painting. The gallery and portal use the reproduction of Leonardo’s panel.
-- **Sculpture.** Blender fits a subdivided head to landmarks measured on the painting, then shapes the eyelids, nose, smile and jaw in three dimensions. The eyes, lashes, hair, veil, clothes, hands and chair have their own geometry. Pigments live on vertices. Blender traces short shadow rays between nearby surfaces. The game shades the sculpture from its normals, with finer grain and highlights along the locks of hair. The [editable GLB](public/world/joconde-3d.glb) contains no images or texture coordinates. The same figure stays in the world when you walk away from the easel.
+- **Sculpture.** Blender fits a subdivided head to landmarks measured on the painting, then shapes the eyelids, nose, smile and jaw in three dimensions. The eyes, lashes, hair, veil, clothes, hands and chair have their own geometry. Each row of [glazes.csv](tools/glazes.csv) defines a wash of colour by its centre, spread in three dimensions and change in pigment. Blender applies these washes to the vertices and traces short shadow rays between nearby surfaces. At close range the game uses the live scene’s colour and depth to soften edges and add fine cracks that follow the surface. The [editable GLB](public/world/joconde-3d.glb) contains no images or texture coordinates. The same figure stays in the world when you walk away from the easel.
 - **Valley.** DA360 Small estimates depth from a painted panorama. An adapted WorldGen projection bakes 512 × 256 world-space vertices. Three.js and three-mesh-bvh handle terrain, collisions, buildings, water, vegetation and the bridge. The playable area has a radius of about 32 metres. The distant mountains are scenery. This is offline reconstruction with real-time rendering. There is no live generation, API key, paid inference or model download during play.
 
 ### Optional model builds
@@ -85,6 +85,8 @@ The committed meshes, textures and depth outputs are sufficient for the game. Au
 npm test
 ```
 
-The figure build writes the self-contained Blender scene to `release/La-Joconde.blend` and the uncompressed mesh to `public/world/joconde-3d.glb`. Render the easel camera in Blender with **F12**. The translucent veil is hidden in the solid viewport so you can inspect the hair. It is visible in the render and the game. The web build uses meshoptimizer for both the Pages site and the single-file edition. It decodes the result and checks each vertex attribute and triangle against the source before packaging. The GPL-3.0-or-later notice applies to the Blender scripts listed in [Rights and scope](docs/RIGHTS.md).
+The figure build reads `tools/anatomy.npz` and `tools/glazes.csv` and writes a self-contained Blender scene to `release/La-Joconde.blend` and the uncompressed mesh to `public/world/joconde-3d.glb`. In Blender, render with **F12**. The **Easel** camera frames the full composition. The **Study** camera frames the eyes and smile from the same optical centre. The translucent veil is hidden in the solid viewport so you can inspect the hair. It is visible in the render and the game.
+
+The web build uses meshoptimizer for both the Pages site and the single-file edition. It decodes the result and checks each vertex attribute and triangle against the source before packaging. The GPL-3.0-or-later notice applies to the Blender scripts listed in [Rights and scope](docs/RIGHTS.md).
 
 The upstream DA360 constructor may report that its separate pretraining file is missing. The reconstruction then loads the complete checkpoint and fails if a required parameter is absent.

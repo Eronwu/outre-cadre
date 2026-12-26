@@ -1,13 +1,14 @@
 import * as T from 'three'
 import { materials } from './build.js'
 import { loadFigure, painter, chair, portraitFov } from './sitter.js'
+import { studioLens } from './sfumato.js'
 import { inspection } from './orbit.js'
 import { gallery } from './gallery.js'
 import { landscape } from './landscape.js'
 import { passage } from './passage.js'
 import { localize, t as copy } from './locale.js'
 import { journal } from './journal.js'
-import { clamp, smooth, ground, inValley, inRoom, stops, lisa } from './space.js'
+import { clamp, smooth, ground, inValley, inRoom, stops, lisa, terrace } from './space.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#view')
@@ -67,6 +68,7 @@ async function start() {
   const camera = new T.PerspectiveCamera(51, 1, 0.028, 540)
   camera.rotation.order = 'YXZ'
   const other = camera.clone()
+  const renderWorld = studioLens(renderer, new T.Vector3(chair.x, terrace.level, chair.z))
   let rise = 0,
     stand = false,
     orbit = null,
@@ -133,7 +135,7 @@ async function start() {
   const prepare = async () => {
     const [world, gate, portrait] = await Promise.all([
       landscape(m, returnFrame.texture),
-      passage(renderer),
+      passage(renderer, renderWorld),
       loadFigure(m, modelProgress),
     ])
     world.scene.add(portrait)
@@ -571,6 +573,7 @@ async function start() {
     labels()
     gate.release()
     if (!inside) {
+      renderWorld.release()
       stand = false
       rise = 0
     }
@@ -606,7 +609,7 @@ async function start() {
       other.updateProjectionMatrix()
     }
     if (a < 0.36) renderer.render(hall.scene, camera)
-    else if (a > 0.94) renderer.render(world.scene, other)
+    else if (a > 0.94) renderWorld(world.scene, other)
     else gate.render(hall.scene, world.scene, camera, other, smooth(0.36, 0.94, a))
     if (t >= 1) arrive(enter)
   }
@@ -634,7 +637,8 @@ async function start() {
     else {
       if (!notes.panel.open) move(dt)
       labels()
-      renderer.render(inside ? world.scene : hall.scene, camera)
+      if (inside) renderWorld(world.scene, camera)
+      else renderer.render(hall.scene, camera)
     }
   }
   canvas.addEventListener('webglcontextlost', (e) => {

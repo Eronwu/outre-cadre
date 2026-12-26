@@ -48,13 +48,21 @@ def swept(path, a, radius, thickness, reference=(0, 0, 1), follow=False):
 def velvet(p, n):
     x, y, z = p.T
     a = np.arctan2(x - 479, 25 - z)
-    return tint(
-        [43, 34, 30], 0.88 + 0.10 * np.sin(a * 34 - y * 0.011) + 0.17 * np.cos(a * 67 + y * 0.018)
+    gather = 0.91 + 0.14 * np.sin(48 * a - y * 0.016) + 0.088 * np.sin(79 * a + y * 0.024)
+    opening = ease(961, 735, y) * ease(93, 179, z) * ease(603, 418, x)
+    brocade = mix(
+        [27, 20, 31],
+        [126, 88, 38],
+        opening * (0.69 + 0.16 * np.cos(a * 34 + y * 0.012) + 0.36 * np.sin(a * 83 - y * 0.026)),
     )
+    gold = ease(1010, 827, y) * ease(119, 196, z) * ease(506, 371, x)
+    lower = mix(brocade, [156, 115, 49], 0.39 * gold)
+    collar = ease(819, 767, y) * ease(85, 176, z)
+    return tint(mix(lower, [133, 90, 39], collar * 0.59), gather)
 
 
 def bodice():
-    a = np.arange(176)[None, :] * TAU / 176
+    a = np.arange(252)[None, :] * TAU / 252
     h = np.linspace(0, 1, 58)[:, None]
     # Layered neck binding, shoulder slope, bust, waist and hips.
     y, rx, depth, back, turn, shift = curve(
@@ -76,10 +84,12 @@ def bodice():
     neckline = 38 + 56 * np.cos(a) - 36 * np.sin(a) - 40 * np.sin(a) ** 2
     neckline += 34 * ease(-0.34, -1, np.cos(a))
     neckline += 11 * np.cos(a * 2 + 0.5)
+    neckline += (-6.7 + 8.8 * np.sin(a)) * ease(0.2, 0.81, np.cos(a))
     yy = y + neckline * ease(0.34, 0, h)
     fold = h * 4.2 + 0.96 * np.sin(a * 7 + h * 8) + a * 34
     ripple = 4.6 * np.sin(fold) + 1.9 * np.sin(1.97 * fold) + 4 * np.cos(a * 8.0 - h * 6)
     rr = ripple * ease(0.015, 0.13, h)
+    rr += 4.6 * np.sin(69 * a - 5 * h + np.sin(9 * a + 2 * h)) * ease(0, 0.072, h) * ease(0.51, 0.19, h)
     x = shift + (rx + rr) * np.sin(a)
     z = (np.where(np.cos(a) > 0, depth, back) + rr) * np.cos(a) + turn * (x - shift)
     z += 7 * np.cos(4 * a) * ease(0.65, 0.21, h) * ease(0.055, 0.222, h) * np.cos(a)
@@ -97,6 +107,8 @@ def bodice():
 def binding(pts):
     # The gold cord doubles back on itself in repeating trefoils. Evaluate
     # the thread directly on the curved neckline and carry it over the back.
+    vertices, faces, colours = [], [], []
+
     def stitch(name, theta, k, radius, tone):
         c = theta / TAU * pts.shape[1]
         a = np.floor(c).astype(int) % pts.shape[1]
@@ -110,23 +122,38 @@ def binding(pts):
         normal = np.column_stack((np.sin(theta), np.zeros_like(theta), np.cos(theta)))
         guide += normal * 1.73
         thread = swept(guide, np.arange(5)[None, :] * TAU / 5, radius, radius, normal)
-        part(name, *rings(thread), "Galon", tone)
+        p, f = rings(thread)
+        if name:
+            part(name, p, f, "Galon", tone)
+            return
+        offset = sum(len(v) for v in vertices)
+        vertices.append(p)
+        faces.extend([[offset + j for j in loop] for loop in f])
+        colours.append(np.broadcast_to(tone, p.shape))
 
     u = np.linspace(0, TAU, 113)
     for m, j in enumerate((0.28, 1.8, 3.6)):
         stitch("Liseré • piping " + str(m + 1), u, u * 0 + j, [1.38, 1.1, 1.64][m], [147, 97, 44])
-    u = np.linspace(-1.46, 1.24, 635)
+    u = np.linspace(-1.46, 1.24, 900)
     stitch(
-        "Lacs • braid", u + 0.016 * np.sin(102 * u), 1.03 + 0.58 * np.cos(102 * u), 0.93, [156, 105, 54]
+        "Lacs • braid", u + 0.016 * np.sin(102 * u), 1.03 + 0.67 * np.cos(102 * u), 0.93, [156, 105, 54]
     )
-    lace = np.linspace(-1.51, 1.33, 516)
+    lace = np.linspace(-1.51, 1.33, 846)
     stitch(
-        "Entrelacs • needlework",
+        None,
         lace + 0.029 * np.sin(57 * lace),
-        2.64 + 0.723 * np.cos(57 * lace),
+        2.83 + 0.92 * np.cos(57 * lace),
         0.93,
         [137, 91, 41],
     )
+
+    # Fine gathered piping follows the folds below the binding.
+    for i, start in enumerate(np.linspace(-0.89, 0.24, 25)):
+        t = np.linspace(0, 1, 19)
+        row = 3.4 + (12.0 + 3.1 * np.cos(3.15 * i)) * t
+        theta = start + 0.024 * t + 0.019 * np.sin(0.3 + 4.0 * t + start * 5.0)
+        stitch(None, theta, row, 0.71, [138, 91, 45])
+    part("Entrelacs • needlework", np.vstack(vertices), faces, "Galon", np.vstack(colours))
 
 
 def settle(points, t, panels):
@@ -162,7 +189,7 @@ def settle(points, t, panels):
                 hit = tree.ray_cast(pt + 202 * d, -d, 332)[0]
                 if hit is not None:
                     offset = max(offset, np.dot(np.asarray(hit) - pt, d))
-            floor[i, j] = np.clip(offset + 16.2, -49, 99)
+            floor[i, j] = np.clip(offset + 12.4, -49, 99)
     amount = ease(0.015, 0.108, t) * ease(0.99, 0.835, t)
     # Fair the offset under a contact constraint. A plain average
     # would cut straight across the high spots of the pleated bodice.
@@ -175,7 +202,8 @@ def settle(points, t, panels):
     offset = ray * amount
     for _ in range(4):
         offset[1:-1] = 0.52 * offset[1:-1] + 0.24 * (offset[:-2] + offset[2:])
-    return points + axis[:, None, :] * offset[..., None], axis[:, None, :]
+    position = points + axis[:, None, :] * offset[..., None]
+    return position, axis[:, None, :]
 
 
 def shawl(panels):
@@ -188,13 +216,13 @@ def shawl(panels):
         [0.19, 545, 812, -240, 735, 938, -218],
         [0.26, 593, 709, -199, 783, 805, -149],
         [0.31, 615, 656, -129, 801, 745, -55],
-        [0.35, 623, 634, -35, 775, 714, 39],
-        [0.39, 635, 634, 67, 772, 721, 133],
-        [0.43, 623, 656, 155, 771, 756, 213],
-        [0.49, 572, 704, 211, 715, 787, 251],
-        [0.55, 519, 761, 249, 657, 837, 255],
-        [0.61, 461, 841, 303, 606, 929, 291],
-        [0.70, 393, 936, 338, 530, 1024, 321],
+        [0.35, 657, 689, -35, 766, 721, 39],
+        [0.39, 674, 699, 67, 781, 724, 133],
+        [0.43, 629, 728, 156, 748, 749, 213],
+        [0.49, 556, 758, 211, 677, 800, 251],
+        [0.55, 489, 794, 249, 610, 842, 255],
+        [0.61, 446, 850, 303, 559, 921, 291],
+        [0.70, 382, 936, 338, 503, 1008, 321],
         [0.79, 323, 999, 316, 453, 1111, 326],
         [0.87, 251, 1001, 255, 355, 1190, 285],
         [0.95, 217, 1022, 146, 289, 1163, 198],
@@ -204,17 +232,29 @@ def shawl(panels):
     section = curve(guides, t[:, 0], False)
     edge1 = section[:, :3]
     edge2 = section[:, 3:]
-    a = np.arange(96)[None, :] * TAU / 96
+    a = np.arange(127)[None, :] * TAU / 127
     q = 0.5 - 0.5 * np.cos(a)
     centre = edge1[:, None, :] + (edge2 - edge1)[:, None, :] * q[..., None]
     centre, normal = settle(centre, t, panels)
-    wave = q * TAU * 5.9 + 1.85 * np.sin(q * 4 + t * 10) + 0.42 * np.sin(t * 39) + 0.46 * np.sin(q * 34)
+    wave = (
+        q * TAU * 8.21 + 1.85 * np.sin(q * 4 + t * 10) + 0.42 * np.sin(t * 39) + 0.46 * np.sin(q * 34)
+    )
     pleats = 3.35 * np.sin(wave) + 1.6 * np.sin(wave * 2.17) + 1.4 * np.sin(q * 61 + 3 * np.cos(11 * t))
     inset = 2.2 * np.cos(a * 4 + 2 * t) + 2.5 * np.sin(t * 21 + q * 8)
-    dist = 6.2 * np.sin(a) + pleats + inset
+    dist = 3.2 * np.sin(a) + 0.46 * pleats + 0.65 * inset
     cloth = centre + normal * dist[..., None]
-    border = (0.23 + 0.77 * ease(0.26, 0.44, t) * ease(0.74, 0.48, t)) * ease(0.48, 0.055, q)
-    colour = mix([36, 29, 27], [132, 89, 38], border)
+    cloth[..., 1] += 26.4 * ease(0.33, 0.415, t) * ease(0.53, 0.423, t) * ease(0.85, 0.26, q)
+    cloth[..., 0] -= 9.4 * ease(0.407, 0.469, t) * ease(0.632, 0.508, t) * ease(0.61, 0.19, q)
+    border = (0.03 + 0.95 * ease(0.392, 0.451, t) * ease(0.753, 0.515, t)) * ease(0.695, 0.179, q)
+    ripple = (
+        0.57
+        + 0.21 * np.sin(wave - 0.3)
+        + 0.106 * np.cos(0.68 * wave + 0.8)
+        + 0.21 * np.exp(-(((q - 0.25) / 0.083) ** 2))
+    )
+    colour = mix(
+        [21, 13, 26], [227, 177, 86], border * (ripple + 0.11 * np.sin(80 * q + 13 * t) + 0.042)
+    )
     colour *= 1.0 + 0.041 * pleats[..., None] + 0.085 * np.cos(82 * q + t * 14)[..., None]
     part("Étole • folded mantle", *rings(cloth), "Damas", colour.reshape(-1, 3))
 
@@ -282,6 +322,7 @@ def rail():
     )
     rx = (41 + 2 * np.cos(4 * phi)) * (0.38 + 0.62 * ease(0, 0.047, t))
     ry = (21 + 2 * np.cos(4 * phi)) * (0.50 + 0.5 * ease(0, 0.038, t))
+    pts[:, 1] -= 1.73
     rim = swept(pts, phi, rx, ry, (0, 1, 0))
     grain = np.sin(6 * phi + 2 * np.sin(7 * t) + np.cos(16 * t) * 0.3)
     colour = tint([66, 36, 21], (0.88 + 0.09 * grain + 0.11 * np.cos(18 * phi)).ravel())
@@ -310,34 +351,34 @@ def sleeves():
     # foreshortened. Both forearms come forward to the crossed wrists.
     far = [
         [0, 371, 653, -24, 22, 28],
-        [0.041, 344, 686, -37, 87, 91],
-        [0.114, 297, 756, -33, 114, 115],
-        [0.246, 265, 833, -20, 104, 105],
-        [0.38, 216, 960, 26, 108, 113],
-        [0.48, 175, 1040, 111, 115, 117],
-        [0.546, 165, 1066, 167, 109, 118],
-        [0.654, 181, 1063, 279, 108, 103],
-        [0.765, 213, 1045, 379, 91, 94],
-        [0.864, 259, 1027, 455, 79, 76],
-        [0.938, 287, 1019, 493, 61, 54],
-        [1, 311, 1021, 504, 53, 43],
+        [0.041, 338, 711, -45, 73, 68],
+        [0.114, 277, 769, -46, 101, 88],
+        [0.246, 268, 864, -29, 89, 101],
+        [0.38, 234, 963, 27, 97, 109],
+        [0.48, 194, 1030, 112, 108, 113],
+        [0.546, 173, 1055, 168, 102, 110],
+        [0.654, 183, 1051, 283, 98, 96],
+        [0.765, 224, 1042, 379, 72, 77],
+        [0.864, 251, 1034, 455, 64, 62],
+        [0.938, 288, 1032, 499, 55, 55],
+        [1, 302, 1028, 507, 47, 53],
     ]
     near = [
         [0, 599, 656, 48, 18, 29],
-        [0.055, 637, 689, 72, 79, 89],
-        [0.124, 682, 753, 95, 109, 103],
-        [0.274, 719, 842, 111, 117, 119],
-        [0.407, 759, 991, 122, 113, 136],
-        [0.50, 768, 1076, 165, 118, 115],
-        [0.573, 745, 1116, 242, 108, 107],
-        [0.674, 679, 1113, 343, 111, 96],
-        [0.78, 615, 1109, 392, 99, 88],
-        [0.865, 561, 1106, 421, 88, 81],
-        [0.95, 526, 1099, 443, 65, 56],
-        [1, 505, 1097, 456, 54, 48],
+        [0.055, 661, 709, 69, 78, 87],
+        [0.124, 703, 768, 109, 111, 105],
+        [0.274, 733, 860, 127, 113, 119],
+        [0.407, 769, 998, 131, 114, 134],
+        [0.50, 786, 1083, 163, 126, 120],
+        [0.573, 757, 1117, 239, 105, 109],
+        [0.674, 655, 1133, 347, 88, 75],
+        [0.78, 587, 1121, 392, 76, 64],
+        [0.865, 513, 1120, 405, 69, 58],
+        [0.95, 479, 1116, 414, 61, 56],
+        [1, 436, 1110, 422, 57, 48],
     ]
     for side, path in enumerate((far, near)):
-        t = np.linspace(0, 1, 186)[:, None]
+        t = np.linspace(0, 1, 276)[:, None]
         a = np.arange(76)[None, :] * TAU / 76
         section = curve(path, t[:, 0], False)
         line = section[:, :3]
@@ -345,39 +386,70 @@ def sleeves():
         turns = (
             2.8 * np.sin(3 * a + 11 * t)
             + 1.62 * np.cos(a * 2 - 11 * t)
-            + t * 161
+            + t * (268 if side else 241)
             + 3.6 * np.sin(6 * t + a)
         )
         turns += (
-            0.87 * np.sin(t * 47 + a * 2)
+            1.11 * np.sin(t * 42 + a * 2.0)
             + 0.52 * np.cos(t * 66 - 4 * a)
-            + 0.22 * np.sin(8 * a + 23 * t)
+            + 0.53 * np.sin(8 * a + 23 * t)
         )
         turns += side * (0.53 * np.sin(6 * a - 17 * t) + 0.81 * np.cos(t * 33))
+        turns += (3.16 + 2.15 * side) * np.sin(a * 2.0 - t * 4.6) - side * 13.6 * np.cos(a + 1.64)
         velvet_fold = (np.sin(11 * a + 6 * t) + 0.60 * np.cos(17 * a + 3 * t)) * ease(0.62, 0.18, t)
-        gather = ease(0.49, 0.76, t) * ease(0.99, 0.945, t)
+        gather = ease(0.54, 0.764, t) * ease(0.99, 0.945, t)
         secondary = 1.58 * turns - 3.2 * np.cos(6 * a + 31 * t)
         ripples = (
-            gather * (np.sin(turns) + 0.64 * np.cos(turns * 1.43) + 0.13 * np.sin(secondary))
+            gather * (np.sin(turns) + 0.34 * np.cos(turns * 1.43) + 0.13 * np.sin(secondary))
             + 0.86 * velvet_fold
         )
         band = ease(0.96, 0.982, t) - ease(0.983, 1, t)
-        variation = (ripples * 3.27 + 2.4 * np.sin(6 * a + 12 * t) + band * 3.2) * ease(0, 0.12, t)
+        variation = (ripples * 2.33 + 2.58 * np.sin(6 * a + 12 * t) + band * 2.46) * ease(0, 0.12, t)
         points = swept(
             line, a, section[:, 3:4] + variation, section[:, 4:] + variation, (1, 0, 0), follow=True
         )
+        if not side:
+            # A slight compression at the far cuff leaves space for the knuckles.
+            x, y, _ = points.transpose(2, 0, 1)
+            points[..., 1] -= 3.48 * ease(1031, 1081, y) * ease(235, 285, x)
         shiny = (
             0.61 + 0.29 * np.sin(turns) + 0.15 * np.cos(2 * turns - 1.3) + 0.15 * np.cos(a * 14 + 4 * t)
         )
         shiny += 0.075 * np.sin(secondary) + 0.063 * np.cos(a * 15 - 34 * t)
-        pigment = mix([35, 26, 25], [83, 40, 18], ease(0.61, 0.85, t))
-        pigment = mix(pigment, [167, 101, 33], ease(0.76, 1.11, shiny) * gather * ease(0.642, 0.836, t))
-        pigment *= 1.0 + (0.124 * ripples + 0.053 * np.cos(2 * turns) * gather)[..., None]
+        pigment = mix(
+            [22, 12, 24], [96, 45, 16], ease(0.66 if side else 0.695, 0.795 if side else 0.869, t)
+        )
+        edge = np.maximum(0, np.sin(turns + 1.21))
+        peak = 0.34 * ease(0.54, 1.22, shiny) + 1.06 * edge**14
+        crest = (
+            peak
+            * (1.034 if side else 0.92)
+            * gather
+            * ease(0.613 if side else 0.64, 0.813 if side else 0.842, t)
+        )
+        pigment = mix(pigment, [231, 171, 73], crest)
+        pigment *= 1.0 + (0.083 * ripples + 0.064 * np.cos(2 * turns) * gather)[..., None]
         # A vertical opening in the upper sleeve shows the lining.
         braid = 0.22 + 0.033 * np.sin(a + side)
         inset = ease(0.056, 0.032, abs(t - braid)) * ease(0.08, 0.75, np.cos(a - 0.96))
         pigment = mix(pigment, [109, 65, 28], inset * 0.83)
-        pigment = mix(pigment, [133, 88, 35], band * 0.9)
+        pigment = mix(pigment, [121, 77, 34], band * 0.95)
+        if side:
+            # The upper opening of the nearer sleeve exposes a sliver of the lining.
+            x, y, z = points.transpose(2, 0, 1)
+            opening = ease(43, 17, abs(y - 862 + 0.71 * (x - 682) + 6.5 * np.sin(x * 0.026)))
+            opening *= ease(103, 36, abs(x - 697)) * ease(124, 193, z) * ease(0.49, 0.27, t)
+            pigment = mix(
+                pigment,
+                [152, 99, 36],
+                opening
+                * (
+                    0.54
+                    + 0.19 * np.sin(9 * a + 31 * t)
+                    + 0.14 * np.cos(23 * a + 17 * t)
+                    + 0.093 * np.cos(45 * a + 143 * t)
+                ),
+            )
         part(
             "Manche • " + ("left" if side else "right"),
             *rings(points),
@@ -387,8 +459,8 @@ def sleeves():
         for j in [-2, -5, -9]:
             path = points[j] + unit(points[j] - line[j]) * 1.2
             path = np.concatenate((path, path[:1]))
-            ring = swept(path, np.arange(6)[None, :] * TAU / 6, 2.27, 2.27, unit(line[j] - line[j - 1]))
-            part("Poignet • soutache", *rings(ring), "Galon", [141, 89, 33])
+            ring = swept(path, np.arange(6)[None, :] * TAU / 6, 1.56, 1.56, unit(line[j] - line[j - 1]))
+            part("Poignet • soutache", *rings(ring), "Galon", [125, 73, 32])
 
     return rings(points)
 
@@ -409,7 +481,8 @@ def assemble():
     save(
         "La-Joconde",
         model,
-        "Mona Lisa after Leonardo da Vinci. Sculptural interpretation in the round.",
+        "Mona Lisa after Leonardo da Vinci. Three-dimensional interpretation. "
+        "Inspect the relief with solid lighting, or use the easel camera for the painted study.",
     )
 
 

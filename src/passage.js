@@ -4,7 +4,7 @@ import { lisa } from './space.js'
 
 // Mix two independent live renders. At the threshold the opening is registered
 // to the projected corners of the wood panel, even on portrait screens.
-export async function passage(renderer) {
+export async function passage(renderer, renderWorld) {
   const res = await fetch(asset('/world/portrait.bin'))
   const data = new Uint8Array(await res.arrayBuffer())
   if (!res.ok || data.length !== 256 * 384) throw new Error('肖像深度数据不完整')
@@ -69,7 +69,7 @@ export async function passage(renderer) {
     uniforms.halfSize.value.set(Math.abs(corner.x) * 0.5, Math.abs(corner.y) * 0.5)
     uniforms.phase.value = fraction
     renderer.setRenderTarget(valley)
-    renderer.render(worldScene, inside)
+    renderWorld(worldScene, inside)
     renderer.setRenderTarget(null)
     renderer.render(quad, ortho)
   }

@@ -116,6 +116,15 @@ def studio():
     cam.data.sensor_height = 24.0
     cam.data.lens = 24.0 * 1.63 / 0.943
     scene.camera = cam
+    # The detail camera magnifies a crop with exactly the same centre
+    # of projection. Blender's vertical sensor shift is in field heights.
+    detail = cam.copy()
+    detail.data = cam.data.copy()
+    detail.name = "Study • eyes and smile"
+    scene.collection.objects.link(detail)
+    detail.data.lens = cam.data.lens * 0.943 / 0.453
+    detail.data.shift_x = -0.018 / 0.453
+    detail.data.shift_y = 0.203 / 0.453
     scene.render.resolution_x = 960
     scene.render.resolution_y = 1431
     scene.render.resolution_percentage = 100
@@ -153,9 +162,11 @@ def studio():
                 v.region_3d.view_distance = 2.53
                 v.region_3d.view_rotation = (math.cos(PI / 4), math.sin(PI / 4), 0, 0)
                 v.shading.color_type = "VERTEX"
-                v.shading.light = "STUDIO"
-                v.shading.show_cavity = True
-                v.shading.cavity_type = "WORLD"
+                v.camera = cam
+                v.region_3d.view_perspective = "CAMERA"
+                v.region_3d.view_camera_zoom = 12.0
+                v.shading.light = "FLAT"
+                v.shading.show_cavity = False
                 v.shading.show_specular_highlight = False
                 v.overlay.show_overlays = False
 
@@ -218,14 +229,15 @@ def studio_finish():
         coords.location = (-1110, -10)
         grain = nodes.new("ShaderNodeTexNoise")
         grain.location = (-840, -35)
-        grain.inputs["Scale"].default_value = 1025 if skin else 655
+        grain.inputs["Scale"].default_value = 1270 if skin else 610
         grain.inputs["Detail"].default_value = 2.6
         grain.inputs["Roughness"].default_value = 0.51
         link(coords.outputs["Object"], grain.inputs["Vector"])
         flecks = nodes.new("ShaderNodeMath")
+        flecks.name = "Glaze grain"
         flecks.operation = "MULTIPLY_ADD"
         flecks.location = (-570, -14)
-        contrast = 0.56 if skin else 1.26
+        contrast = 0.804 if skin else 1.38
         flecks.inputs[1].default_value = contrast
         flecks.inputs[2].default_value = 1.0 - 0.5 * contrast
         link(grain.outputs["Fac"], flecks.inputs[0])
@@ -266,9 +278,190 @@ def studio_finish():
             link(flow.outputs[0], variation.inputs[2])
 
 
+def studio_colour(ob):
+    """Second, lit vertex channel for the Blender solid preview and soft bounce.
+
+    It is made only after glTF export. Pigment remains the editable first
+    channel. Sample the same broad window on the actual three-dimensional
+    normal in the author's studio, including the gold along the part.
+    """
+    mesh = ob.data
+    material = mesh.materials[0].name
+    nv = len(mesh.vertices)
+    p = np.empty(nv * 3, np.float32)
+    mesh.vertices.foreach_get("co", p)
+    pos = p.reshape(-1, 3)[:, [0, 2, 1]] * [1000, 1000, -1000]
+    rgba = np.empty(nv * 4, np.float32)
+    mesh.color_attributes["Pigment"].data.foreach_get("color", rgba)
+    pigment = rgba.reshape(-1, 4)[:, :3].copy()
+    values = np.empty(3 * len(mesh.loops), np.float32)
+    index = np.empty(len(mesh.loops), np.int32)
+    mesh.loops.foreach_get("vertex_index", index)
+    mesh.corner_normals.foreach_get("vector", values)
+    normals = values.reshape(-1, 3)[:, [0, 2, 1]] * [1, 1, -1]
+    n = unit(np.stack([np.bincount(index, weights=v, minlength=nv) for v in normals.T], 1))
+    key = n @ unit(np.array([-0.69, 0.61, 0.75]))
+    skylight = np.maximum(0.0, n @ unit(np.array([0.35, 0.67, -0.7])))
+    fill = skylight[:, None]
+    light = np.maximum(key[:, None], 0.0)
+    x, h, _ = pos.T
+    if material == "Carnation":
+        window = n @ unit(np.array([-0.51, 0.51, 0.86]))
+        glow = np.maximum(0.0, (window + 0.46) / 1.46)[:, None] ** 1.38
+        high = pigment * ([0.48, 0.419, 0.353] + glow * [0.64, 0.653, 0.62] + fill * 0.19)
+        fall = np.maximum(0.0, (key + 0.32) / 1.32)[:, None] ** 1.58
+        low = pigment * ([0.284, 0.211, 0.079] + fall * [0.699, 0.798, 0.529] + fill * 0.16)
+        chest = pigment * ([0.42, 0.36, 0.24] + fall * [0.81, 0.96, 0.87] + fill * 0.22)
+        chest += np.maximum(0.08, n[:, 2:]) * [0.052, 0.054, 0.022]
+        colour = mix(mix(low, chest, ease(848, 923, h)), high, ease(1026, 1114, h))
+    elif material in {"Iris", "Sclera"}:
+        colour = pigment * (0.77 + 0.385 * light)
+    elif material == "Chevelure":
+        edge = ease(-36, -93, x)
+        chestnut = ease(0.02, 0.95, n @ unit(np.array([-0.96, 0.074, 0.27])))
+        colour = pigment * (0.48 + 0.68 * light + 0.31 * fill) + [0.001, 0.0004, 0.0036]
+        colour += chestnut[:, None] * [0.012, 0.003, 0.0014]
+        colour *= [0.57, 0.51, 0.89] + edge[:, None] * [0.21, 0.17, 0.04]
+        colour += 0.43 * edge[:, None] * [0.015, 0.002, 0.0039]
+        for centre, width, amount in (
+            ([-28, 1354, 111], [24, 21, 34], 1.0),
+            ([-66, 1356, 90], [21, 20, 46], 0.72),
+            ([-36, 1366, 105], [2, 21, 30], 0.54),
+            ([-73, 1326, 77], [9, 24, 41], 0.58),
+        ):
+            spot = (pos - centre) / width
+            colour += amount * np.exp(-0.5 * (spot * spot).sum(1))[:, None] * [0.194, 0.092, 0.011]
+        for centre, width, amount in (
+            ([62, 1082, 116], [15, 36, 32], 0.74),
+            ([-81, 1097, 81], [15, 42, 32], 0.525),
+        ):
+            spot = (pos - centre) / width
+            colour += amount * np.exp(-0.5 * (spot * spot).sum(1))[:, None] * [0.083, 0.042, 0.006]
+    elif material == "Galon":
+        colour = pigment * (0.44 + 0.79 * light)
+    else:
+        colour = pigment * (0.28 + 0.83 * light + 0.14 * fill)
+        if material == "Noyer":
+            colour *= 0.68
+    colour += [0.005, 0.0027, 0.0047]
+    preview = mesh.color_attributes.new(name="Studio", type="FLOAT_COLOR", domain="POINT")
+    rgba.reshape(-1, 4)[:, :3] = np.clip(colour, 0, 1)
+    preview.data.foreach_set("color", rgba)
+    mesh.color_attributes.active_color = preview
+    mesh.update()
+
+
+def varnish(mat):
+    """Fine longitudinal fissures in the translucent skin glaze, in object space."""
+    nodes = mat.node_tree.nodes
+    link = mat.node_tree.links.new
+    seed = next(n for n in nodes if n.type == "TEX_COORD")
+    grain = nodes["Glaze grain"]
+    # Irregularities in a stretched cellular network disturb the long lines.
+    warp = nodes.new("ShaderNodeTexNoise")
+    warp.location = (-1100, -487)
+    warp.inputs["Scale"].default_value = 123
+    warp.inputs["Detail"].default_value = 2.32
+    link(seed.outputs["Object"], warp.inputs["Vector"])
+    offset = nodes.new("ShaderNodeVectorMath")
+    offset.operation = "SCALE"
+    offset.location = (-880, -595)
+    offset.inputs["Scale"].default_value = 0.00173
+    link(warp.outputs["Color"], offset.inputs[0])
+    drift = nodes.new("ShaderNodeVectorMath")
+    drift.operation = "ADD"
+    drift.location = (-643, -557)
+    link(seed.outputs["Object"], drift.inputs[0])
+    link(offset.outputs[0], drift.inputs[1])
+    stretch = nodes.new("ShaderNodeVectorMath")
+    stretch.location = (-410, -555)
+    stretch.operation = "MULTIPLY"
+    stretch.inputs[1].default_value = (1, 0.24, 0.231)
+    link(drift.outputs[0], stretch.inputs[0])
+    flakes = nodes.new("ShaderNodeTexVoronoi")
+    flakes.location = (-183, -547)
+    flakes.feature = "DISTANCE_TO_EDGE"
+    flakes.inputs["Scale"].default_value = 456
+    flakes.inputs["Randomness"].default_value = 0.81
+    link(stretch.outputs[0], flakes.inputs["Vector"])
+    binder = nodes.new("ShaderNodeMapRange")
+    binder.location = (19, -495)
+    binder.inputs["From Max"].default_value = 0.038
+    binder.inputs["To Min"].default_value = 0.464
+    binder.inputs["To Max"].default_value = 1.038
+    link(flakes.outputs["Distance"], binder.inputs[0])
+    varnished = nodes.new("ShaderNodeMath")
+    varnished.location = (228, -404)
+    varnished.operation = "MULTIPLY"
+    link(binder.outputs[0], varnished.inputs[0])
+    link(grain.outputs[0], varnished.inputs[1])
+    wash = next(n for n in nodes if n.type == "EMISSION")
+    link(varnished.outputs[0], wash.inputs["Strength"])
+
+
+def catchlight(mat):
+    """A narrow reflection of the window on the curved iris."""
+    nodes = mat.node_tree.nodes
+    link = mat.node_tree.links.new
+    eye = nodes.new("ShaderNodeTexCoord")
+    eye.location = (-1140, -175)
+    align = nodes.new("ShaderNodeVectorMath")
+    align.operation = "DOT_PRODUCT"
+    align.location = (-910, -178)
+    align.inputs[1].default_value = unit(np.array([-0.317, -0.79, 0.557]))
+    link(eye.outputs["Reflection"], align.inputs[0])
+    spot = nodes.new("ShaderNodeMath")
+    spot.operation = "POWER"
+    spot.location = (-648, -181)
+    spot.inputs[1].default_value = 280.0
+    link(align.outputs["Value"], spot.inputs[0])
+    light = nodes.new("ShaderNodeMath")
+    light.operation = "MULTIPLY_ADD"
+    light.location = (-427, -181)
+    light.inputs[1].default_value = 1.84
+    light.inputs[2].default_value = 0.935
+    link(spot.outputs[0], light.inputs[0])
+    wash = next(n for n in nodes if n.type == "EMISSION")
+    link(light.outputs[0], wash.inputs["Strength"])
+
+
+def studio_reflection():
+    """A thin, lit glaze over the Principled material. The area lights are
+    still active, and the fallback Workbench view shows the same pigments."""
+    for obj in scene.objects:
+        if obj.type == "MESH" and "Pigment" in obj.data.color_attributes:
+            studio_colour(obj)
+    for mat in PALETTE.values():
+        if mat.name == "Voile":
+            continue
+        tree = mat.node_tree
+        nodes, link = tree.nodes, tree.links.new
+        base = nodes["Principled BSDF"]
+        source = nodes.new("ShaderNodeVertexColor")
+        source.layer_name = "Studio"
+        source.location = (57, -112)
+        wash = nodes.new("ShaderNodeEmission")
+        wash.location = (295, -122)
+        link(source.outputs["Color"], wash.inputs["Color"])
+        if "Glaze grain" in nodes:
+            link(nodes["Glaze grain"].outputs[0], wash.inputs["Strength"])
+        mix = nodes.new("ShaderNodeMixShader")
+        mix.location = (519, 136)
+        strength = 0.84 if mat.name in {"Iris", "Sclera", "Chevelure"} else 0.65
+        mix.inputs[0].default_value = strength
+        link(base.outputs["BSDF"], mix.inputs[1])
+        link(wash.outputs["Emission"], mix.inputs[2])
+        output = nodes["Material Output"]
+        output.location = (754, 113)
+        link(mix.outputs[0], output.inputs["Surface"])
+
+
 def save(label, model, description):
     studio()
     studio_finish()
+    studio_reflection()
+    varnish(PALETTE["Carnation"])
+    catchlight(PALETTE["Iris"])
     bpy.ops.object.select_all(action="DESELECT")
     bpy.context.view_layer.objects.active = model
     scene.name = "OutreCadre • " + label
@@ -466,12 +659,92 @@ def verify_hands():
     lower, upper, armrest = map(surface, ["Main gauche", "Main droite", "Accoudoir"])
     if lower.overlap(upper) or lower.overlap(armrest) or upper.overlap(armrest):
         raise ValueError("Interference between hands and armrest")
+    if lower.overlap(surface("Manche • right")) or upper.overlap(surface("Manche • left")):
+        raise ValueError("A hand breaks through the opposite sleeve")
+
+
+def to_srgb(value):
+    c = np.clip(value, 0.0, 1.0)
+    return 255 * np.where(c <= 0.0031308, 12.92 * c, 1.055 * c ** (1.0 / 2.4) - 0.055)
+
+
+def glaze_skin(p, colour, strokes):
+    """Combine broad translucent washes in the same space as the sculpture.
+
+    Centre and falloff are measured along three axes of the sitter in mm.
+    The last three columns are signed changes to the underlying pigment.
+    No lens, image coordinates or viewing direction enter this calculation.
+    """
+    correction = np.zeros_like(p)
+    for stroke in strokes:
+        center, sigma, shift = stroke.reshape(3, 3)
+        d = (p - center) / sigma
+        r2 = np.einsum("ij,ij->i", d, d)
+        correction += np.exp(-0.5 * r2)[:, None] * shift
+    return linear(to_srgb(colour) + correction)
+
+
+def glaze_eyes(p, colour, iris):
+    """Amber light reflected from the cheek and the shadow of the upper lid."""
+    x, h, _ = p.T
+    far = x < -30
+    c = to_srgb(colour)
+    if iris:
+        wash = ease(np.where(far, 1280.5, 1279), np.where(far, 1274, 1271.5), h)
+        edge = np.where(far, ease(-57, -62, x), ease(2, -4, x))
+        c = (
+            c * [0.61, 0.56, 0.51]
+            + [30, 19, 9]
+            + wash[:, None] * [8, 10, 1]
+            + edge[:, None] * [28, 22, 7]
+        )
+        reflect = ease(np.where(far, 1281, 1279), np.where(far, 1275.2, 1273), h)
+        side = np.where(far, ease(-55, -61, x), ease(5, -4, x))
+        pupil = np.exp(
+            -(((x - np.where(far, -56.4, 3.2)) / 1.72) ** 2)
+            - ((h - np.where(far, 1279.6, 1278.1)) / 1.81) ** 2
+        )
+        reflected = np.exp(-(((h - np.where(far, 1278.1, 1277.1)) / 2.53) ** 2))
+        c += reflect[:, None] * [7, 0, -3] + side[:, None] * [8, 6, 0] - pupil[:, None] * [10, 6, 2]
+        c += reflected[:, None] * [8, 8, 4] + [0.4, 0, 1.2]
+    else:
+        side = np.where(far, ease(-49, -65, x), ease(11, -6, x))
+        lower = ease(np.where(far, 1283, 1281), np.where(far, 1276, 1274), h)
+        tint = np.where(far[:, None], [68, 63, 30], [99, 96, 38])
+        c = (
+            c * [0.21, 0.22, 0.14]
+            + [60, 34, 14]
+            + lower[:, None] * [24, 16, 6]
+            + (side * (0.52 + 0.48 * lower))[:, None] * tint
+        )
+        light = ease(np.where(far, 1281.5, 1280.1), np.where(far, 1278, 1276.4), h)
+        angle = np.where(far, ease(-54, -69, x), ease(10, -6, x))
+        c += light[:, None] * [11, 10, 3] - (1 - angle)[:, None] * [2, 2, 0]
+        c += [3, 0, 3] + np.where(far, 0, ease(1275, 1279, h) - 0.4)[:, None] * [10, 8, 4]
+    return linear(c)
+
+
+def pigment_regions():
+    """Read once for the entire build. Each control is a 3D ellipsoid."""
+    strokes = np.loadtxt(ROOT / "tools/glazes.csv", delimiter=",", ndmin=2)
+    if (
+        strokes.shape[1] != 10
+        or not np.isfinite(strokes).all()
+        or (strokes[:, 4:7] <= 0).any()
+        or not np.isin(strokes[:, 0], [0, 1, 2]).all()
+    ):
+        raise ValueError("Invalid 3D pigment control")
+    return {
+        name: strokes[strokes[:, 0] == i, 1:]
+        for i, name in enumerate(("Visage", "Main gauche", "Main droite"))
+    }
 
 
 def shade_study():
     """Bake short-range occlusion into the pigments with Blender's BVH."""
     if os.getenv("OUTRE_PREVIEW"):
         return
+    regions = pigment_regions()
     scene.view_layers[0].update()
     verts = []
     polys = []
@@ -556,6 +829,8 @@ def shade_study():
                 v *= 1.0 - 0.77 * patch
                 lids = ease(1.241, 1.279, local) * ease(1.333, 1.30, local)
                 v *= 1.0 - 0.61 * lids
+            if mesh.name.startswith("Main"):
+                v *= 0.70
             if mesh.name.startswith(("Iris", "Sclère")):
                 v *= 0.42
             if mesh.name.startswith("Lèvres"):
@@ -564,13 +839,15 @@ def shade_study():
         colors = mesh.color_attributes["Pigment"].data
         rgba = np.empty(nv * 4, np.float32)
         colors.foreach_get("color", rgba)
+        if mesh.name.startswith("Visage"):
+            factors = 1 - (1 - factors) * 0.49
         rgba.reshape(-1, 4)[:, :3] *= factors
         if mesh.name.startswith("Visage"):
             forehead = ease(1.253, 1.333, points[:, 2]) * ease(-0.046, -0.095, points[:, 1])
             brow = np.flatnonzero(forehead > 0)
             contact = np.array([hair.find_nearest(points[k])[3] for k in brow])
             soft_shadow = forehead[brow] * ease(0.019, 0.0, contact)
-            rgba.reshape(-1, 4)[brow, :3] *= 1.0 - soft_shadow[:, None] * [0.58, 0.68, 0.72]
+            rgba.reshape(-1, 4)[brow, :3] *= 1.0 - soft_shadow[:, None] * [0.36, 0.42, 0.45]
             # The broad window fills small creases. Soften the shading
             # normals along the facial surface while preserving silhouettes.
             smooth = normals.copy()
@@ -579,9 +856,26 @@ def shade_study():
                     [np.bincount(ii, weights=c[jj], minlength=nv) / degree for c in smooth.T], 1
                 )
                 smooth = unit(0.32 * smooth + 0.68 * avg)
-            detail = 0.092 + 0.187 * ease(1.236, 1.274, local) * ease(1.33, 1.285, local)
+            detail = 0.11 + 0.095 * ease(1.236, 1.274, local) * ease(1.33, 1.285, local)
             # Retain a finer sculpted edge at the eye than at the chin.
             normal_field = unit(mix(smooth, normals, detail))
             mesh.normals_split_custom_set_from_vertices(normal_field.tolist())
+        # Use metres in Blender and millimetres for the anatomical controls.
+        millimetres = points[:, [0, 2, 1]] * [1000, 1000, -1000]
+        colours = rgba.reshape(-1, 4)[:, :3]
+        region = mesh.name.partition(" • ")[0]
+        if region in regions:
+            colours[:] = glaze_skin(millimetres, colours, regions[region])
+        if mesh.name.startswith("Main"):
+            # Keep the fingers round while retaining their separate silhouettes.
+            soft = normals.copy()
+            for _ in range(29):
+                avg = np.stack(
+                    [np.bincount(ii, weights=c[jj], minlength=nv) / degree for c in soft.T], 1
+                )
+                soft = unit(0.28 * soft + 0.72 * avg)
+            mesh.normals_split_custom_set_from_vertices(unit(0.29 * normals + 0.71 * soft).tolist())
+        if mesh.name.startswith(("Iris", "Sclère")):
+            colours[:] = glaze_eyes(millimetres, colours, mesh.name.startswith("Iris"))
         colors.foreach_set("color", rgba)
         mesh.update()

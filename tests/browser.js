@@ -118,6 +118,10 @@ async function checkPortrait(page) {
       const eyes = (value(388, 332, 6) + value(484, 331, 6)) * 0.5
       return {
         face: difference(355, 260, 172, 185),
+        eyelids: difference(352, 308, 179, 49),
+        smile: difference(387, 428, 94, 42),
+        jaw: difference(373, 446, 149, 77),
+        forehead: difference(380, 219, 126, 86),
         hands: difference(265, 1095, 206, 146),
         eyeContrast: cheeks - eyes,
         hairContrast: cheeks - value(611, 322, 12),
@@ -128,7 +132,11 @@ async function checkPortrait(page) {
   )
   console.log('Sculpt on screen', errors)
   assert(
-    errors.face < 24 &&
+    errors.face < 14 &&
+      errors.eyelids < 17 &&
+      errors.smile < 16 &&
+      errors.jaw < 17 &&
+      errors.forehead < 16 &&
       errors.hands < 32 &&
       errors.eyeContrast > 80 &&
       errors.hairContrast > 98 &&

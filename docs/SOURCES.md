@@ -50,7 +50,9 @@ The neutral head, neck and hand topology comes from Dan Ulrich’s [Human Base M
 
 [`anatomy.npz`](../tools/anatomy.npz) stores only neutral positions in metres and polygon indices. The head and neck come from `GEO-body_female_realistic` above 1.198 m and within 0.149 m of the centre plane. Both hands use the same independent realistic hand mesh. The archive contains no photographs, materials or rigs.
 
-The figure build fits the facial proportions, poses the hands and models the eyes, lashes, hair, veil, clothing and chair. It uses no image inputs. The comparison in the README shows a crop of the painting next to the WebGL sculpture on a neutral background. Its camera matches the game’s easel.
+The painting serves as a reference for proportions, pose and colour. Comparisons with the view from the easel guided the placement of the eyes, the curve of the smile and the colour washes on the face, neck and hands. [Glazes](../tools/glazes.csv) records the centre and spread of each wash in millimetres and the adjustment to each colour channel. The figure build uses these values and the neutral mesh, with no image inputs. The eyes, lids, lashes, hair, veil, clothing and chair have their own geometry.
+
+The comparison in the README shows a crop of the painting next to the WebGL sculpture on a neutral background. Its camera matches the game’s easel. The profile, the back of the head and hidden parts of the hands and clothes are interpretations.
 
 ## Software and models
 
