@@ -122,10 +122,19 @@ def studio():
     bpy.ops.object.light_add(type="AREA", location=(-1.4, -2.2, 3.3), rotation=(0.72, 0, -0.42))
     light = bpy.context.object
     light.name = "Terrace light"
-    light.data.energy = 147.0
+    light.data.energy = 104.0
     light.data.shape = "DISK"
     light.data.size = 3.65
     light.data.color = (1.0, 0.951, 0.851)
+    # Diffuse light reflected from the stone on the shaded side of the face.
+    bpy.ops.object.light_add(type="AREA", location=(1.1, -1.53, 1.17))
+    bounce = bpy.context.object
+    bounce.name = "Loggia fill"
+    bounce.rotation_euler = (Vector((0, 0, 1.2)) - bounce.location).to_track_quat("-Z", "Y").to_euler()
+    bounce.data.energy = 27.0
+    bounce.data.shape = "DISK"
+    bounce.data.size = 2.91
+    bounce.data.color = (1.0, 0.941, 0.783)
     bpy.ops.object.light_add(type="AREA", location=(1.5, 1.69, 2.34))
     rim = bpy.context.object
     rim.name = "Reflected sky"
@@ -546,7 +555,7 @@ def shade_study():
                 patch = ease(1.167, 1.21, local) * ease(1.253, 1.221, local)
                 v *= 1.0 - 0.77 * patch
                 lids = ease(1.241, 1.279, local) * ease(1.333, 1.30, local)
-                v *= 1.0 - 0.66 * lids
+                v *= 1.0 - 0.61 * lids
             if mesh.name.startswith(("Iris", "Sclère")):
                 v *= 0.42
             if mesh.name.startswith("Lèvres"):
@@ -570,7 +579,7 @@ def shade_study():
                     [np.bincount(ii, weights=c[jj], minlength=nv) / degree for c in smooth.T], 1
                 )
                 smooth = unit(0.32 * smooth + 0.68 * avg)
-            detail = 0.084 + 0.114 * ease(1.236, 1.274, local) * ease(1.33, 1.285, local)
+            detail = 0.092 + 0.187 * ease(1.236, 1.274, local) * ease(1.33, 1.285, local)
             # Retain a finer sculpted edge at the eye than at the chin.
             normal_field = unit(mix(smooth, normals, detail))
             mesh.normals_split_custom_set_from_vertices(normal_field.tolist())

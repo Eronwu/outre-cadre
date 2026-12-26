@@ -340,6 +340,20 @@ def flesh(v):
     rgb = mix(rgb, [106, 56, 26], 0.54 * patch(8, 1495, 8, 6) * ease(-6, 4, x) * front)
     rgb = mix(rgb, [252, 193, 118], 0.33 * patch(2, 1502, 4, 4) * front)
     rgb = mix(rgb, [146, 79, 41], 0.34 * patch(21, 1471, 7, 4) * front)
+    # Half-tones at the corners of the eyes and around the smile.
+    rgb = mix(rgb, [66, 35, 20], 0.89 * patch(45, 1537, 12, 6.5) * front)
+    rgb = mix(rgb, [109, 62, 29], 0.41 * patch(31, lower_fold, 12, 2.65) * front)
+    rgb = mix(rgb, [246, 199, 106], 0.32 * patch(29, 1527, 11, 2.2) * front)
+    rgb = mix(rgb, [105, 54, 30], 0.52 * patch(8, 1495, 13, 4.7) * front)
+    rgb = mix(rgb, [249, 196, 119], 0.35 * patch(30, 1473, 17, 16) * ease(5, 28, x) * front)
+    rgb = mix(rgb, [99, 53, 26], 0.74 * patch(20, 1469, 6.2, 3.2) * front)
+    rgb = mix(rgb, [135, 74, 33], 0.65 * patch(6, 1467, 17, 2.8) * front)
+    rgb = mix(rgb, [224, 173, 88], 0.32 * patch(12, 1435, 22, 13) * front)
+    rgb = mix(rgb, [82, 41, 21], 0.77 * patch(31, 1546, 14, 2.2) * front)
+    rgb = mix(rgb, [89, 40, 20], 0.65 * patch(9, 1496, 8.5, 6.1) * ease(-6, 7, x) * front)
+    rgb = mix(rgb, [249, 205, 108], 0.28 * patch(6, 1499, 6.7, 4.5) * ease(3, -4, x) * front)
+    rgb = mix(rgb, [76, 43, 23], 0.64 * patch(43, 1534, 7.8, 4.6) * front)
+    rgb = mix(rgb, [211, 159, 80], 0.36 * patch(6, 1440, 27, 14) * front)
     return rgb
 
 
@@ -401,16 +415,16 @@ def eyes(sign):
     rgb = mix(rgb, [104, 55, 29], 0.56 * ease(1534, 1537, sphere[:, 2]))
     rgb = mix(rgb, [124, 70, 34], 0.61 * ease(1533, 1536, sphere[:, 2]))
     rgb = mix(rgb, [237, 182, 98], 0.61 * ease(1533, 1530, sphere[:, 2]))
-    rgb = mix(rgb, [101, 54, 30], 0.62 * ease(35, 42, sphere[:, 0] * sign))
+    rgb = mix(rgb, [101, 54, 30], 0.41 * ease(35, 42, sphere[:, 0] * sign))
     part("Sclère" + label, fit_face(sphere), fs, "Sclera", rgb)
     # A curved iris and pupil over the globe, directed at the painter.
     # The gaze is fixed. No billboards or viewer-facing discs.
-    normal = unit(np.array([0.126 - sign * 0.083, -1.0, 0.051]))
+    normal = unit(np.array([0.088 - sign * 0.057, -1.0, 0.036]))
     right = unit(np.cross([0.0, 0.0, 1.0], normal))
     up = unit(np.cross(normal, right))
     a = np.arange(68)[None, :] * 2 * np.pi / 68
     radius = np.array([0.07, 1.5, 2.5, 2.8, 3, 3.4, 4.1, 4.7, 5.45, 5.88, 6.13, 6.34, 6.41])[:, None]
-    rr = radius * 0.908
+    rr = radius * 0.942
     depth = np.sqrt(r * r - rr**2) + 0.083 + 0.19 * (1 - radius / 6.42) ** 2
     cap = (
         centre
@@ -450,6 +464,12 @@ def face():
     for _ in range(23):
         mean = np.stack([np.bincount(row, weights=c[col], minlength=len(v)) / den for c in p.T], 1)
         p += weight[:, None] * (mean - p)
+    # The far cheek tapers into the chin. The nearer cheek carries
+    # a little more volume above the corner of the mouth.
+    cheek = np.exp(-(((h - 1461) / 29) ** 2)) * ease(47, 96, -y)
+    p[:, 0] += 7.1 * ease(-19, -52, x) * cheek
+    p[:, 0] += 3.5 * ease(-6, -34, x) * np.exp(-(((h - 1437) / 19) ** 2)) * ease(72, 114, -y)
+    p[:, 2] += 2.12 * np.exp(-(((x - 31) / 15) ** 2) - ((h - 1476) / 13.0) ** 2) * ease(90, 138, -y)
     # Soften the shaded corners without opening the mouth.
     seam = 1467.03 - 0.0011 * a * a - 0.0000038 * a**4
     contact = ease(28, 15, a) * ease(134, 150, -y) * ease(5.7, 0.0, abs(h - seam))
@@ -461,20 +481,20 @@ def face():
     band = ease(114, 128, -y) * ease(16, 25, a) * ease(52, 42, a)
     arch = h - upper_lid
     p[:, 2] += band * (
-        1.29 * np.exp(-(((arch - 2.52) / 2.9) ** 2)) - 0.44 * np.exp(-(((arch - 6.4) / 2.35) ** 2))
+        1.81 * np.exp(-(((arch - 2.36) / 2.8) ** 2)) - 0.85 * np.exp(-(((arch - 6.38) / 2.67) ** 2))
     )
     p[:, 1] += 0.32 * band * np.exp(-(((arch + 0.3) / 1.6) ** 2))
     lower = 1529.2 + 0.019 * (a - 34) ** 2
-    p[:, 2] += band * (0.84 * np.exp(-(((h - lower + 0.41) / 2.3) ** 2)))
-    p[:, 1] -= 0.22 * band * np.exp(-(((h - lower) / 2.4) ** 2))
+    p[:, 2] += band * (1.11 * np.exp(-(((h - lower + 0.41) / 2.3) ** 2)))
+    p[:, 1] -= 0.36 * band * np.exp(-(((h - lower) / 2.4) ** 2))
     # The gaze rises to meet the painter. Lift the outer edge of the
     # nearer lid slightly and give the lower lid its own convex roll.
     p[:, 1] -= 1.68 * ease(27, 46, x) * np.exp(-(((h - 1538) / 12) ** 2)) * band
-    p[:, 2] -= 0.51 * band * np.exp(-(((h - lower + 6.1) / 3.06) ** 2))
+    p[:, 2] -= 0.59 * band * np.exp(-(((h - lower + 6.15) / 3.1) ** 2))
     # Taper the aperture at the two canthi without flattening the globe.
-    p[:, 1] -= 0.72 * band * ease(32, 43, a) * ease(1537, 1530, h) * ease(1522, 1530, h)
+    p[:, 1] -= 1.13 * band * ease(32, 43, a) * ease(1537, 1530, h) * ease(1522, 1530, h)
     p[:, 1] += 0.8 * band * ease(32, 43, a) * np.exp(-(((h - upper_lid) / 2.0) ** 2))
-    p[:, 2] += 0.75 * band * ease(32, 43, a) * np.exp(-(((h - 1535) / 5.0) ** 2))
+    p[:, 2] += 1.02 * band * ease(32, 43, a) * np.exp(-(((h - 1535) / 5.0) ** 2))
     # Clavicles and the small hollow at the base of the throat.
     collar = ease(48, 100, -y) * ease(1300, 1340, h) * ease(1391, 1352, h)
     hollow = np.exp(-((x / 12) ** 2) - ((h - 1347) / 8) ** 2)
@@ -486,10 +506,15 @@ def face():
     p[:, 1] -= 2.14 * nose * np.exp(-(((h - 1494.3) / 5.2) ** 2) - (a / 5.3) ** 2)
     p[:, 2] -= 0.94 * nose * np.exp(-(((h - 1501.0) / 8.8) ** 2) - ((a - 13.1) / 3.8) ** 2)
     p[:, 2] += 1.27 * nose * np.exp(-(((h - 1497.0) / 2.8) ** 2) - ((a - 7.0) / 6.9) ** 2)
+    p[:, 2] -= 1.27 * nose * np.exp(-(((h - 1504) / 9.2) ** 2) - (a / 10.1) ** 2)
+    p[:, 2] += 1.63 * nose * np.exp(-(((h - 1500) / 6.4) ** 2) - ((a - 14) / 4.7) ** 2)
     # Very slight asymmetry where the lip meets the cheek.
     mouth = ease(118, 144, -y) * np.exp(-(((h - 1467) / 11.5) ** 2))
     p[:, 1] += mouth * (0.44 * np.cos(x / 5.1) + 0.27 * np.exp(-(((x + 11) / 8) ** 2)))
     p[:, 2] += 0.98 * mouth * np.exp(-(((h - 1462.7) / 3.1) ** 2)) * ease(23, 4, a)
+    p[:, 1] -= 0.78 * mouth * np.exp(-(((x + 19.0) / 6.3) ** 2))
+    p[:, 1] -= 1.37 * mouth * np.exp(-(((x - 22.3) / 7.8) ** 2))
+    p[:, 2] += 0.47 * mouth * np.exp(-(((h - 1471.5) / 3.8) ** 2)) * ease(17, 4, a)
     obj = part("Visage • head and neck", p, f, "Carnation", flesh(v))
     for sign in [-1, 1]:
         eyes(sign)
@@ -696,7 +721,7 @@ def comb(surface, angles, lock, skull):
                 (1.0 - t[:, None]) * root + t[:, None] * last + scale[:, None] * (0.18 + 0.29 * u) * up
             )
             phi = np.arctan2(d[:, 0], d[:, 2])
-            phi += 0.052 * np.sin(t * 8.0 + 2 * b) * scale + 0.012 * np.sin(16 * t + 2 * i)
+            phi += 0.063 * np.sin(t * 8.0 + 2 * b) * scale + 0.018 * np.sin(16 * t + 2 * i)
             y = 334 + 180 * d[:, 1]
             path = np.array([on_scalp(a1, h) for a1, h in zip(phi, y, strict=True)])
             n = unit(path - [475, 334, 49])
@@ -716,10 +741,10 @@ def comb(surface, angles, lock, skull):
         for i in range(83):
             t = np.linspace(0, 1, 13)
             a = -0.25 + sign * (0.008 + 0.594 * (i + rng.uniform(-0.43, 0.43)) / 82)
-            phi = a + sign * (0.101 + 0.136 * rng.random()) * t
+            phi = a + sign * (0.054 + 0.184 * rng.random()) * t
             u = meridian(angles, a)
             start = np.interp(u, np.arange(ncols), surface[-1, :, 1])
-            wisps = rng.uniform(2.1, 9.2) + 2.35 * np.cos(i * 0.243)
+            wisps = rng.uniform(3.6, 12.3) + 2.3 * np.cos(i * 0.211)
             h = start + wisps - t * (wisps + 12.4 + rng.random() * 14) + 0.7 * np.sin(10 * t + 3 * a)
             path = np.array([on_scalp(an, v) for an, v in zip(phi, h, strict=True)])
             path[:, 1] = h
@@ -730,7 +755,7 @@ def comb(surface, angles, lock, skull):
             path[:, 2] += -0.68 + 1.42 * ease(0, 0.19, t) - 3.6 * ease(0.55, 1, t)
             for _ in range(2):
                 path[1:-1] = 0.27 * (path[2:] + path[:-2]) + 0.46 * path[1:-1]
-            lock(path, 0.24 + 0.44 * rng.random(), [0, 0, 1], i, 1.28 + 0.94 * rng.random(), 0.42, True)
+            lock(path, 0.14 + 0.28 * rng.random(), [0, 0, 1], i, 1.06 + 0.67 * rng.random(), 0.42, True)
 
 
 def ringlets(surface, angles, skull):
@@ -841,18 +866,24 @@ def ringlets(surface, angles, skull):
             y = np.linspace(233 + i * 7, stop, 52)
             x, z = curve(guides, y, False).T
             c = ease(317, 547, y)
-            x += sign * (i * 4.8 + np.sin(0.052 * y + 0.73 * i) * (2.8 + 7.3 * c))
+            # Curl further from the part. The two sides vary in depth,
+            # taper and phase so there is no repeating scalloped outline.
+            wave = 0.054 * y + 0.73 * i + sign * 0.66 * np.sin(0.033 * y + i)
+            x += sign * (i * 4.67 + np.sin(wave) * (3.84 + 8.7 * c))
+            x += 1.9 * np.cos(wave * 2.3) * ease(316, 418, y)
             z += -2 + i * (-1.2) + np.sin(y * 0.051 + 1.3 * i) * c * 11
             # Anchor the tendrils at the temples so the roots meet the main mass.
             if sign < 0:
                 x += ease(370, 274, y) * i * 2.45
                 z -= ease(376, 253, y) * i * 1.7
+                x += 4.4 * ease(293, 414, y) * ease(666, 489, y)
+                z += 7.6 * ease(290, 376, y) * ease(537, 441, y)
             lock(
                 np.column_stack((x, y, z)),
-                [3, 6, 13, 3, 7, 12, 4, 8, 3][i],
+                [2.4, 7, 10, 4, 5.4, 12, 4, 8, 2][i],
                 [0, 0, 1],
                 i + 0.34,
-                1.02 + 0.31 * np.cos(i * 2.75),
+                (1.27 if sign < 0 else 0.96) + 0.28 * np.cos(i * 2.75),
             )
             if i % 2 == 0:
                 small = (
@@ -861,11 +892,11 @@ def ringlets(surface, angles, skull):
                     + 4 * np.sin(y * (0.074 - 0.003 * i))
                 )
                 accent = z + 12 + 9 * np.sin(y * 0.06 + i)
-                lock(np.column_stack((small, y, accent)), 1.02, [0, 0, 1], i + 0.16, 1.54)
+                lock(np.column_stack((small, y, accent)), 0.62, [0, 0, 1], i + 0.16, 1.43)
             if i % 3 != 2:
                 fine_x = x - 6 * sign + np.sin(y * 0.15 + i) * 1.6
                 fine_z = z + 6.7 + 4.1 * np.sin(0.09 * y + 2 * i)
-                lock(np.column_stack((fine_x, y, fine_z)), 1.47, [0, 0, 1], i + 0.8, 1.52)
+                lock(np.column_stack((fine_x, y, fine_z)), 0.81, [0, 0, 1], i + 0.8, 1.47)
     locks = part(
         "Boucles • layered locks", np.concatenate(vertices), faces, "Chevelure", np.concatenate(tones)
     )

@@ -55,6 +55,7 @@ async function create(options) {
   await p.goto(url)
   await p.waitForSelector('body[data-scene=gallery]', { state: 'attached' })
   await p.waitForSelector('#loading', { state: 'hidden' })
+  if (!remote) assert.equal(await p.locator('#model-progress').textContent(), 'Sculpture · 100%')
   return p
 }
 const snap = async (p, name) => {
@@ -123,7 +124,7 @@ async function checkPortrait(page) {
   )
   console.log('Sculpt on screen', errors)
   assert(
-    errors.face < 31 &&
+    errors.face < 24 &&
       errors.hands < 32 &&
       errors.eyeContrast > 80 &&
       errors.hairContrast > 98 &&
@@ -171,6 +172,11 @@ async function checkReverse(page) {
 
 try {
   const page = await create({ viewport: { width: 1280, height: 800 } })
+  const models = (p) =>
+    p.requestList
+      .map((u) => new URL(u).pathname)
+      .filter((u) => u.endsWith('.glb'))
+      .map((u) => u.split('/').pop())
   const press = (key) => page.keyboard.press(key)
   const tick = (n) => page.evaluate((n) => window.walkTicks(n), n)
   async function walk(key, n) {
@@ -278,6 +284,8 @@ try {
   await tick(32)
   assert.equal(await page.locator('body').getAttribute('data-scene'), 'gallery')
   await page.locator('#language').selectOption('zh')
+  assert.deepEqual(models(page), ['joconde-3d.glb'])
+  page.requestList.length = 0
   await page.reload()
   await page.waitForSelector('body[data-scene=gallery]', { state: 'attached' })
   assert.equal(await page.locator('#count').innerText(), '3 / 3')
@@ -306,9 +314,6 @@ try {
   await walk('w', 2)
   await tick(32)
   assert.equal(await page.locator('body').getAttribute('data-scene'), 'gallery')
-  const models = (p) => [
-    ...new Set(p.requestList.filter((u) => u.endsWith('.glb')).map((u) => u.split('/').pop())),
-  ]
   assert.deepEqual(models(page), ['joconde-3d.glb'])
   await page.close()
   const mobile = await create({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
@@ -381,6 +386,7 @@ try {
   const copy = await readFile(path, 'utf8')
   assert(copy.includes('globalThis.__PASSAGE_ASSETS__='))
   assert(!copy.includes('data-download='))
+  assert(!copy.includes('rel="preload"'))
   assert(copy.includes('/world/joconde-3d.glb'))
   assert(!copy.includes('/world/reverse.webp'))
   assert(!/caterina/i.test(copy))
@@ -422,6 +428,13 @@ try {
     assert(await blocked.locator('#download').isVisible())
     assert(await blocked.locator('#retry').isVisible())
     await blocked.close()
+    const noModel = await browser.newPage()
+    await noModel.route(/\.glb(\?|$)/, (route) => route.abort())
+    await noModel.goto(url)
+    await noModel.locator('#recovery').waitFor({ timeout: 10000 })
+    assert(await noModel.locator('#model-progress').isHidden())
+    assert(await noModel.locator('#download').isVisible())
+    await noModel.close()
     // A missing texture should show the recovery controls straight away.
     const missing = await browser.newPage()
     await missing.route('**/lisa.webp', (route) => route.abort())
@@ -433,7 +446,7 @@ try {
     await missing.locator('#retry').click()
     await missing.waitForSelector('body[data-scene=gallery]', { state: 'attached' })
     await missing.close()
-    console.log('PASS · blocked JavaScript, missing painting and retry')
+    console.log('PASS · blocked JavaScript, missing sculpture, missing painting and retry')
   }
 } finally {
   if (errors.length) console.error(errors)

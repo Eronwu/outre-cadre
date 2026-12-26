@@ -57,6 +57,7 @@ function fail(err) {
       ? copy.error
       : copy.errorFile
   $('#loading progress').hidden = true
+  $('#model-progress').hidden = true
   $('#recovery').hidden = false
 }
 async function start() {
@@ -96,8 +97,31 @@ async function start() {
   resize()
   window.addEventListener('resize', resize)
   const manager = new T.LoadingManager()
+  // The sculpture accounts for about 60% of the scene download. Report its
+  // exact transfer separately from the overall scene preparation estimate.
+  const bar = $('#loading progress')
+  const transfer = $('#model-progress')
+  let sculpture = 0,
+    scenery = 0
+  function progress() {
+    bar.value = 0.6 * sculpture + 0.4 * scenery
+  }
+  function modelProgress({ loaded, total, lengthComputable }) {
+    if (bar.hidden || !document.body.dataset.download) return
+    if (lengthComputable && total) sculpture = Math.min(1, loaded / total)
+    const amount =
+      lengthComputable && total ? Math.floor(sculpture * 100) + '%' : (loaded / 1e6).toFixed(1) + ' MB'
+    const label = copy.sculpture + ' · ' + amount
+    if (transfer.textContent === label) return
+    transfer.hidden = false
+    transfer.textContent = label
+    progress()
+  }
   const loaded = new Promise((resolve, reject) => {
-    manager.onProgress = (_, n, total) => ($('#loading progress').value = n / total)
+    manager.onProgress = (_, n, total) => {
+      scenery = n / total
+      progress()
+    }
     manager.onLoad = resolve
     manager.onError = (url) => reject(new Error('Cannot load ' + url))
   })
@@ -109,9 +133,10 @@ async function start() {
     const [world, gate, portrait] = await Promise.all([
       landscape(m, returnFrame.texture),
       passage(renderer),
-      loadFigure(m),
+      loadFigure(m, modelProgress),
     ])
     world.scene.add(portrait)
+    sculpture = 1
     manager.itemEnd('bootstrap')
     return { world, gate }
   }

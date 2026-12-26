@@ -82,35 +82,47 @@ function portraitMaterial(name, fibres) {
         vec3 base;
         float coverage=1.;
         #if FLESH == 1
-          float glow=pow(max(0.,(key+.32)/1.32),1.58);
-          base=pigment*(vec3(.237,.17,.112)+glow*vec3(.857,.959,.702)+fill*.16);
+          // A broad opening lights the face. Light reflected from the
+          // terrace reaches the cheek and the shadow under the eyelid.
+          float skinKey=dot(n,normalize(vec3(-.488,.54,.84)));
+          float glow=pow(max(0.,(skinKey+.335)/1.335),1.58);
+          base=pigment*(vec3(.328,.274,.148)+glow*vec3(.50,.612,.336)+fill*.16);
           float bloom=noise3(local*122.)*.078+noise3(local*513.)*.067;
           float glaze=noise3(local*vec3(143.,91.,157.)+bloom*.32);
           base*=1.+vec3(.003,.1,.163)*glaze;
           float tooth = noise3(local*1531.)*.127;
           base*=1.+(bloom+tooth)*vec3(.87,1.,1.15);
-          base+=gold*(.013*pow(shine,19.)+.039*rim*fill);
+          base+=gold*(.007*pow(shine,19.)+.027*rim*fill);
+          vec3 reflected=vec3(.42,.374,.154)*smoothstep(-.36,.68,dot(n,normalize(vec3(.74,-.19,.71))));
+          base+=reflected*sqrt(pigment)*clamp(.905-pigment.g,.0,1.);
+          base+=vec3(.032,.028,.01)*smoothstep(-.35,.88,n.z)*smoothstep(.062,.22,pigment.r);
+          // The sill shades the lap and hands below the sitter's chin.
+          float lowKey=pow(max(0.,(key+.32)/1.32),1.58);
+          vec3 shade=pigment*(vec3(.237,.17,.112)+lowKey*vec3(.857,.959,.702)+fill*.16);
+          base=mix(shade*(1.+bloom+tooth),base,smoothstep(1.153,1.241,local.y));
         #elif EYE == 1
-          base=pigment*(.68+.45*max(key,0.));
+          base=pigment*(1.18+.43*max(key,0.))+vec3(.027,.011,.003);
           vec3 window=normalize(view+normalize(vec3(-.47,.41,.89)));
           float glass=max(0.,dot(n,window));
-          base+=gold*(.008*pow(shine,29.)+.112*pow(glass,690.));
+          base+=gold*(.008*pow(shine,29.)+.133*pow(glass,574.));
         #elif VEIL == 1
           float gauze=noise3(local*vec3(1950.,614.,1400.));
           base=pigment*(.24+.71*max(key,0.))+.009*gold*rim;
           coverage=clamp(.106+.109*rim+.15*gauze,.035,.265);
         #elif HAIR == 1
-          base=pigment*(.24+.86*max(key,0.)+.4*fill)+vec3(.001,.0009,.0033);
+          base=pigment*(.25+1.49*max(key,0.)+.4*fill)+vec3(.001,.0009,.0033);
           float fibre=noise3(local*vec3(1740.,184.,1740.));
-          base*=1.+.47*fibre;
+          base*=1.+.51*fibre;
+          float chestnut=smoothstep(.1,.95,dot(n,normalize(vec3(-.96,.074,.27))));
+          base+=vec3(.019,.005,.0025)*chestnut*(.96+fibre);
           #if BUNDLES == 1
             // Fine highlights run along the curved locks. Fade the shortest
             // wavelengths as they drop below one screen pixel.
             float width=fwidth(arc);
             float glint=sin(arc*2.28+sin(arc*.91))*(1.-smoothstep(.72,2.3,width))
                        +.58*cos(arc*5.26)*(1.-smoothstep(.3,1.07,width));
-            base*=1.+.31*glint;
-            base+=gold*.010*max(0.,glint)*(.34+.66*pow(shine,7.));
+            base*=1.+.27*glint;
+            base+=gold*.008*max(0.,glint)*(.34+.66*pow(shine,7.));
           #endif
           base+=gold*(.018*pow(shine,27.)+.019*rim*fill)*(.91+fibre);
         #else
@@ -131,19 +143,28 @@ function portraitMaterial(name, fibres) {
         // They stay on the surface when the camera walks around it.
         float stipple=noise3(local*vec3(2641.,1244.,1676.));
         float scumble=noise3(local*vec3(702.,217.,502.)+stipple*.17);
-        base*=1.+.148*stipple+.114*scumble;
+        base*=1.+.244*stipple+.153*scumble;
+        // Dry pigment gathers along minute, irregular ridges of the ground.
+        vec3 grain=local*vec3(418.,341.,364.);
+        float filterWidth=length(fwidth(grain));
+        float ridge=noise3(grain*.84+scumble*.2);
+        float fold=noise3(grain*vec3(.62,1.33,.71)+ridge);
+        float tone=1.-smoothstep(.004,.068,min(abs(ridge),abs(fold)));
+        float finish=(1.-smoothstep(.33,1.21,filterWidth))*tone;
+        base+=(vec3(.059,.029,.012)-base)*finish*.112;
         gl_FragColor=vec4(base,coverage);
         #include <colorspace_fragment>
       }`,
   })
 }
 
-export async function loadFigure(m) {
-  const response = await fetch(asset('/world/joconde-3d.glb'))
-  if (!response.ok) throw new Error('portrait ' + response.status)
+export async function loadFigure(m, onProgress) {
+  // Pages preloads a versioned URL. The standalone file embeds the mesh.
+  const url = document.getElementById('sculpture-file')?.href ?? asset('/world/joconde-3d.glb')
+  const buffer = await new T.FileLoader().setResponseType('arraybuffer').loadAsync(url, onProgress)
   const { scene: group } = await new GLTFLoader()
     .setMeshoptDecoder(MeshoptDecoder)
-    .parseAsync(await response.arrayBuffer(), '')
+    .parseAsync(buffer, '')
   group.position.set(chair.x, terrace.level, chair.z)
   const palette = new Map()
   group.traverse((node) => {

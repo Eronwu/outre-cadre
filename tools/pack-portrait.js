@@ -20,12 +20,70 @@ assert.equal(doc.buffers.length, 1)
 assert.equal(doc.accessors.length, new Set(doc.accessors.map((a) => a.bufferView)).size)
 assert.equal(doc.accessors.length, doc.bufferViews.length)
 const indices = new Set(doc.meshes.flatMap((mesh) => mesh.primitives.map((p) => p.indices)))
-for (const [id, a] of doc.accessors.entries()) {
+function stream(id) {
+  const a = doc.accessors[id]
   const view = doc.bufferViews[a.bufferView]
   assert.equal(view.buffer, 0)
   assert.equal(a.byteOffset || 0, 0)
   const at = end + 8 + (view.byteOffset || 0)
-  const source = input.subarray(at, at + view.byteLength)
+  return input.subarray(at, at + view.byteLength)
+}
+
+// Compare the oriented faces as multisets. A cyclic shift of the first
+// corner is allowed. Reversing the winding or losing a face is not.
+function faces(array, count, map) {
+  assert(Number.isSafeInteger(count ** 3))
+  const keys = new Float64Array(array.length / 3)
+  const vertex = (i) => (map ? map[array[i]] : array[i])
+  for (let i = 0; i < array.length; i += 3) {
+    const a = vertex(i),
+      b = vertex(i + 1),
+      c = vertex(i + 2)
+    keys[i / 3] = Math.min(
+      (a * count + b) * count + c,
+      (b * count + c) * count + a,
+      (c * count + a) * count + b,
+    )
+  }
+  return keys.sort()
+}
+
+// Keep adjacent triangles together for the GPU cache and delta coding.
+// Preserve the drawing order of translucent fabric, even at grazing angles.
+const reordered = new Map()
+for (const mesh of doc.meshes) {
+  for (const p of mesh.primitives) {
+    const material = doc.materials[p.material]
+    if (material.alphaMode === 'BLEND' || material.name === 'Voile') continue
+    const index = doc.accessors[p.indices]
+    assert(index.componentType === 5123 || index.componentType === 5125)
+    const Index = index.componentType === 5123 ? Uint16Array : Uint32Array
+    const raw = stream(p.indices)
+    const before = new Index(raw.buffer, raw.byteOffset, index.count)
+    const sorted = new Uint32Array(before)
+    const [remap, count] = encoder.reorderMesh(sorted, true, true)
+    assert.equal(count, doc.accessors[p.attributes.POSITION].count)
+    assert.equal(new Set(remap).size, count)
+    assert(remap.every((i) => i < count))
+    assert.deepEqual(faces(before, count, remap), faces(sorted, count))
+    // Blender shares identical index streams across symmetric parts.
+    const packed = Buffer.from(new Index(sorted).buffer)
+    if (reordered.has(p.indices)) assert(packed.equals(reordered.get(p.indices)))
+    else reordered.set(p.indices, packed)
+    for (const id of Object.values(p.attributes)) {
+      assert(!reordered.has(id))
+      assert.equal(doc.accessors[id].count, count)
+      const src = stream(id)
+      const stride = src.length / count
+      const dst = Buffer.alloc(src.length)
+      for (let i = 0; i < count; i++) src.copy(dst, remap[i] * stride, i * stride, (i + 1) * stride)
+      reordered.set(id, dst)
+    }
+  }
+}
+for (const [id, a] of doc.accessors.entries()) {
+  const view = doc.bufferViews[a.bufferView]
+  const source = reordered.get(id) ?? stream(id)
   const stride = source.length / a.count
   const mode = indices.has(id) ? 'TRIANGLES' : 'ATTRIBUTES'
   const bytes = encoder.encodeGltfBuffer(source, a.count, stride, mode)

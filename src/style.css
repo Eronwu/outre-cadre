@@ -293,6 +293,11 @@ kbd {
   font: 35px Georgia;
   letter-spacing: -0.04em;
 }
+#model-progress {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ivory);
+}
 #recovery {
   display: flex;
   align-items: center;
