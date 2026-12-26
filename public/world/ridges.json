@@ -1,0 +1,9 @@
+{
+  "columns": 512,
+  "rows": 256,
+  "unitsPerMeter": 64,
+  "model": "hljiang/DA360 small",
+  "inputSHA256": "25a8682a95af96d5f6bbfa454f35d0c02e3045c5069f6f2de960fa6a8550c3d3",
+  "weightsSHA256": "cba5dfeeb2199b4a7089a98ce08c7506c1e5ea12b22c3e4ad51cbdb15150dd74",
+  "meshSHA256": "bfeec46b3a5a752d45cf64385d08256390cf5f8e43bad6a9211980100da71b2a"
+}
