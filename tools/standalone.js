@@ -18,6 +18,8 @@ for (const name of await readdir('public', { recursive: true, withFileTypes: tru
   files[key] = 'data:' + type + ';base64,' + (await readFile(path)).toString('base64')
 }
 let html = await readFile('dist/index.html', 'utf8')
+const web = html.replace('<body>', '<body data-download="./Passage-711.html">')
+assert.notEqual(web, html, 'Missing web download target')
 const js = html.match(/<script type="module"[^>]+src="([^"]+)"><\/script>/)
 const css = html.match(/<link rel="stylesheet"[^>]+href="([^"]+)">/)
 assert(js && css && !html.includes('modulepreload'), 'Expected one Vite JS and CSS entry')
@@ -39,5 +41,9 @@ const notices = await readFile('public/third-party-notices.txt', 'utf8')
 html += '\n<!--\n' + notices + '\n-->\n'
 const out = 'release/Passage-711.html'
 await mkdir('release', { recursive: true })
-await writeFile(out, html)
+await Promise.all([
+  writeFile(out, html),
+  writeFile('dist/Passage-711.html', html),
+  writeFile('dist/index.html', web),
+])
 console.log(out, (Buffer.byteLength(html) / 1024 / 1024).toFixed(1) + ' MiB')

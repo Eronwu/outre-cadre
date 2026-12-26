@@ -47,13 +47,13 @@ function fail(err) {
   const el = $('#loading')
   el.hidden = false
   el.classList.remove('hide')
-  $('#loading span').textContent = '加载失败。请确认已开启 WebGL 2，并从本地服务器访问。'
+  $('#loading span').textContent = /WebGL/i.test(String(err))
+    ? '三维渲染启动失败。请开启浏览器硬件加速，确认支持 WebGL 2 后重试。'
+    : document.body.dataset.download
+      ? '展厅素材没有加载完整。请检查网络，或下载离线版后用浏览器打开。'
+      : '展厅素材没有加载完整。请重新打开完整的单文件版或从本地服务器访问。'
   $('#loading progress').hidden = true
-  const btn = document.createElement('button')
-  btn.className = 'pill'
-  btn.textContent = '重新加载'
-  btn.onclick = () => location.reload()
-  el.append(btn)
+  $('#recovery').hidden = false
 }
 async function start() {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -66,7 +66,15 @@ async function start() {
     stand = false,
     stroll = null
   const galleryFov = (ratio) => (ratio < 0.86 ? 64 : 51)
-  const valleyFov = (ratio) => lerp(portraitFov(ratio), ratio < 0.86 ? 76 : 65, smooth(0, 1, rise))
+  // Hold the original painted composition looking ahead. When turning around
+  // in the chair, open the field of view to reveal the frame behind the easel.
+  function valleyFov(ratio, yaw = 0) {
+    const turn = 1 - Math.cos(yaw)
+    const walking = ratio < 0.86 ? 76 : 65
+    const wide = lerp(walking, ratio < 0.86 ? 114 : 98, smooth(1.1, 2, turn))
+    const seated = lerp(portraitFov(ratio), wide, smooth(0.04, 0.88, turn))
+    return lerp(seated, walking, smooth(0, 1, rise))
+  }
   const resize = () => {
     const ratio = innerWidth / innerHeight
     renderer.setPixelRatio(
@@ -90,12 +98,14 @@ async function start() {
   manager.itemStart('bootstrap')
   const m = materials(manager)
   const hall = gallery(m)
-  const returnFrame = new T.WebGLRenderTarget(512, 768, { colorSpace: T.SRGBColorSpace })
-  const world = await landscape(m, returnFrame.texture)
-  const gate = await passage(renderer)
-  sitter(world.scene, m, gate.data)
-  manager.itemEnd('bootstrap')
-  await loaded
+  const returnFrame = new T.WebGLRenderTarget(1024, 1536, { colorSpace: T.SRGBColorSpace })
+  const prepare = async () => {
+    const [world, gate] = await Promise.all([landscape(m, returnFrame.texture), passage(renderer)])
+    sitter(world.scene, m, gate.data)
+    manager.itemEnd('bootstrap')
+    return { world, gate }
+  }
+  const [{ world, gate }] = await Promise.all([prepare(), loaded])
   const startPose = () => ({ x: 0, z: innerWidth < 550 ? 2.32 : 2.26, y: lisa.y, yaw: 0, pitch: -0.046 })
   const spawn = painter
   let pose = startPose(),
@@ -127,14 +137,14 @@ async function start() {
   renderer.render(hall.scene, camera)
   const reverseCamera = new T.PerspectiveCamera(61, 2 / 3, 0.05, 80)
   reverseCamera.position.set(0, 1.65, 2.1)
-  reverseCamera.lookAt(0, 4.5, 20)
+  reverseCamera.lookAt(0, 5.2, 20)
   renderer.setRenderTarget(returnFrame)
   renderer.render(hall.scene, reverseCamera)
   renderer.setRenderTarget(null)
   const warm = renderer.compileAsync(world.scene, other)
   $('#loading').classList.add('hide')
   setTimeout(() => {
-    $('#loading').hidden = true
+    if ($('#loading').classList.contains('hide')) $('#loading').hidden = true
   }, 550)
   document.body.dataset.scene = 'gallery'
   function go(enter) {
@@ -147,17 +157,24 @@ async function start() {
     }
     transition = { enter, elapsed: 0, from: { ...pose } }
     resize()
+    if (!enter) {
+      other.fov = valleyFov(camera.aspect, pose.yaw)
+      other.updateProjectionMatrix()
+    }
     document.body.classList.add('transit')
     document.body.dataset.scene = 'passage'
   }
   function reset() {
     setStop(0)
   }
+  function facingFrame() {
+    return pose.z > 20.7 && Math.abs(pose.x + 3) < 1.45 && Math.cos(pose.yaw) < -0.75
+  }
   function contextAction() {
     if (transition || notes.panel.open) return
     if (inside) {
-      if (!stand) startWalk()
-      else if (pose.z > 20.7 && Math.abs(pose.x + 3) < 1.8 && Math.cos(pose.yaw) < -0.55) go(false)
+      if (facingFrame()) go(false)
+      else if (!stand) startWalk()
       else if (near >= 0) notes.story(near)
       else toast('走近金色标记，阅读手记')
     } else if ($('#enter').hidden) reset()
@@ -177,7 +194,7 @@ async function start() {
     resize()
     setView(camera, pose)
   }
-  $('#explore').onclick = startWalk
+  $('#explore').onclick = contextAction
   $('#enter').onclick = () => go(true)
   $('#inspect').onclick = contextAction
   $('#exit').onclick = () => go(false)
@@ -313,10 +330,13 @@ async function start() {
       stand = true
       stroll = null
     }
-    if (inside && stand && rise < 1) {
-      rise = Math.min(1, rise + dt / 0.85)
-      camera.fov = valleyFov(camera.aspect)
-      camera.updateProjectionMatrix()
+    if (inside && rise < 1) {
+      if (stand) rise = Math.min(1, rise + dt / 0.85)
+      const fov = valleyFov(camera.aspect, pose.yaw)
+      if (fov !== camera.fov) {
+        camera.fov = fov
+        camera.updateProjectionMatrix()
+      }
     }
     if (stroll) {
       const t = clamp((stroll.elapsed += dt) / 2.7, 0, 1)
@@ -373,7 +393,10 @@ async function start() {
   function labels() {
     document.body.classList.toggle('seated', inside && !stand)
     if (inside) {
-      $('#explore').hidden = stand
+      const returning = facingFrame()
+      $('#explore').hidden = stand && !returning
+      const action = returning ? '穿回画框' : '起身探索'
+      if ($('#explore span').textContent !== action) $('#explore span').textContent = action
       $('#painter').hidden = !stand
       $('#markers').hidden = rise < 1
       const name = !stand
@@ -396,7 +419,7 @@ async function start() {
         el.classList.toggle('read', notes.read.has(i))
         if (!el.hidden) el.style.cssText = 'left:' + (v.x + 1) * 50 + '%;top:' + (1 - v.y) * 50 + '%'
       })
-      $('#inspect').hidden = near < 0
+      $('#inspect').hidden = near < 0 || returning
       if (near >= 0)
         $('#inspect span').textContent =
           (notes.read.has(near) ? '重读' : '阅读') + ' · ' + stops[near].label

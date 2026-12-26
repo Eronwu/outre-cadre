@@ -76,7 +76,7 @@
         走入画中<svg><use href="#arrow" /></svg>
       </button>
       <button id="explore" hidden>
-        起身探索<svg><use href="#arrow" /></svg>
+        <span>起身探索</span><svg><use href="#arrow" /></svg>
       </button>
       <button id="inspect" hidden>
         <svg><use href="#pin" /></svg><span></span><kbd>E</kbd>
@@ -109,8 +109,31 @@
     <div id="loading" role="status">
       <img src="/mark.svg" width="56" height="62" alt="" /><strong>OutreCadre</strong
       ><span>正在布置展厅</span><progress max="1" value="0"></progress>
+      <div id="recovery" hidden>
+        <button id="retry" class="pill">重新加载</button>
+        <a id="download" hidden download>下载离线版</a>
+      </div>
+      <noscript>请在启用 JavaScript 和 WebGL 2 的浏览器中打开。</noscript>
     </div>
-    <noscript>请在启用 JavaScript 和 WebGL 2 的浏览器中打开。</noscript>
+    <script>
+      // Keep a way out even if the main JavaScript bundle never arrives.
+      {
+        const loading = document.querySelector('#loading')
+        const recovery = document.querySelector('#recovery')
+        const file = document.body.dataset.download
+        if (file) {
+          const link = document.querySelector('#download')
+          link.hidden = false
+          link.href = file
+        }
+        document.querySelector('#retry').onclick = () => location.reload()
+        setTimeout(() => {
+          if (loading.hidden || !recovery.hidden || document.body.dataset.scene) return
+          loading.querySelector('span').textContent = '加载时间较长，可以继续等待或重试。'
+          recovery.hidden = false
+        }, 15000)
+      }
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

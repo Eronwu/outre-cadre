@@ -280,6 +280,15 @@ kbd {
   font: 35px Georgia;
   letter-spacing: -0.04em;
 }
+#recovery {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+#download {
+  color: var(--ivory);
+  text-underline-offset: 4px;
+}
 #loading span {
   font-size: 13px;
   letter-spacing: 0.18em;

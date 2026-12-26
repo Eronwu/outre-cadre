@@ -78,6 +78,8 @@ export function journal(pause) {
     panel.querySelectorAll('[data-stop]').forEach((el) => (el.onclick = () => story(+el.dataset.stop)))
   }
   function help() {
+    const file = document.body.dataset.download
+    const download = file ? '<br><a href="' + file + '" download>下载单文件离线版</a>' : ''
     const mapping = [
       ['W A S D　/　方向键', '行走'],
       ['Shift', '快走'],
@@ -96,7 +98,9 @@ export function journal(pause) {
         mapping
           .map(([key, hint]) => '<div class="commands">' + key + '<span>' + hint + '</span></div>')
           .join('') +
-        '<small>独立艺术体验。711 厅为参考复原，画中河谷为模型重建与人工设计的想象空间。<br>模型　DA360 Small · WorldGen　/　渲染　Three.js</small>',
+        '<small>独立艺术体验。711 厅为参考复原，画中河谷为模型重建与人工设计的想象空间。<br>深度估计　DA360 Small · Depth Anything V2 Small<br>空间重建　WorldGen　/　渲染　Three.js' +
+        download +
+        '</small>',
     )
   }
   $('#journal').onclick = list

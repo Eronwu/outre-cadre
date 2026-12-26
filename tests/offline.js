@@ -19,7 +19,7 @@ try {
   page.on('request', (r) => {
     if (/^https?:/.test(r.url())) errors.push(r.url())
   })
-  await page.goto(pathToFileURL('release/Passage-711.html').href)
+  await page.goto(pathToFileURL(process.env.PASSAGE_HTML || 'release/Passage-711.html').href)
   const scene = (id) =>
     page.waitForSelector('body[data-scene=' + id + ']', { state: 'attached', timeout: 15000 })
   await scene('gallery')

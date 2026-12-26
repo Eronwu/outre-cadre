@@ -3,17 +3,18 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 
-const server = await preview({ preview: { host: '127.0.0.1', port: 4189, strictPort: false } })
-const url = server.resolvedUrls.local[0]
+const remote = process.env.PASSAGE_URL
+const server = remote ? null : await preview({ preview: { host: '127.0.0.1', port: 4189 } })
+const url = remote || server.resolvedUrls.local[0]
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'chrome' })
 const errors = []
-const dir = 'test-results'
+const dir = remote ? 'test-results/online' : 'test-results'
 await mkdir(dir, { recursive: true })
 async function create(options) {
   const p = await browser.newPage(options)
-  p.setDefaultTimeout(16000)
+  p.setDefaultTimeout(remote ? 90000 : 16000)
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(msg.text())
@@ -121,6 +122,24 @@ try {
   await press('j')
   assert.equal(await page.locator('button.entry:enabled').count(), 3)
   await snap(page, 'journal')
+  await press('Escape')
+  // Enter by tapping the artwork itself. Turn around and walk back through
+  // the gold frame to test the physical exit independently of the B shortcut.
+  await page.mouse.click(640, 380)
+  await tick(32)
+  assert.equal(await page.locator('body').getAttribute('data-scene'), 'valley')
+  for (let i = 0; i < 2; i++) {
+    await page.mouse.move(200, 400)
+    await page.mouse.down()
+    await page.mouse.move(840, 400, { steps: 5 })
+    await page.mouse.up()
+  }
+  await tick(1)
+  await snap(page, 'return-frame')
+  assert.equal(await page.locator('#explore span').innerText(), '穿回画框')
+  await walk('w', 2)
+  await tick(32)
+  assert.equal(await page.locator('body').getAttribute('data-scene'), 'gallery')
   await page.close()
   const mobile = await create({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   await snap(mobile, 'mobile')
@@ -133,16 +152,60 @@ try {
   await mobile.locator('#inspect').tap()
   assert.equal(await mobile.locator('#panel-title').innerText(), '她在为谁而坐？')
   await mobile.locator('#close-panel').tap()
+  const touch = await mobile.context().newCDPSession(mobile)
+  const stick = await mobile.locator('#joystick').boundingBox()
+  const center = { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 }
+  const gesture = (type, touchPoints) => touch.send('Input.dispatchTouchEvent', { type, touchPoints })
+  await gesture('touchStart', [center])
+  await gesture('touchMove', [{ ...center, y: center.y - 30 }])
+  await mobile.locator('#title').filter({ hasText: '河谷' }).waitFor({ timeout: 10000 })
+  await gesture('touchEnd', [])
+  await touch.detach()
+  await snap(mobile, 'mobile-path')
   await mobile.locator('#exit').tap()
   await mobile.waitForSelector('body[data-scene=gallery]', { state: 'attached' })
   await mobile.locator('#help').tap()
   assert.equal(await mobile.locator('#panel-title').innerText(), '操作指南')
+  const [file] = await Promise.all([
+    mobile.waitForEvent('download'),
+    mobile.locator('#panel a[download]').tap(),
+  ])
+  assert.equal(file.suggestedFilename(), 'Passage-711.html')
+  const path = dir + '/Passage-711.html'
+  await file.saveAs(path)
+  const copy = await readFile(path, 'utf8')
+  assert(copy.includes('globalThis.__PASSAGE_ASSETS__='))
+  assert(!copy.includes('data-download='))
+  if (!remote) assert(copy === (await readFile('release/Passage-711.html', 'utf8')))
   await mobile.locator('#close-panel').tap()
   await mobile.close()
   assert.deepEqual(errors, [])
-  console.log('PASS · three discoveries, return, persistence, touch, zero external or failed requests')
+  console.log('PASS · three discoveries, both portals, persistence, touch, download, no failed requests')
+  if (!remote) {
+    // A blocked script must not leave visitors on an endless progress bar.
+    const blocked = await browser.newPage()
+    await blocked.clock.install()
+    await blocked.route('**/*.js', (route) => route.abort())
+    await blocked.goto(url)
+    await blocked.clock.fastForward(16000)
+    assert(await blocked.locator('#download').isVisible())
+    assert(await blocked.locator('#retry').isVisible())
+    await blocked.close()
+    // A missing texture should show the recovery controls straight away.
+    const missing = await browser.newPage()
+    await missing.route('**/lisa.webp', (route) => route.abort())
+    await missing.goto(url)
+    await missing.locator('#recovery').waitFor({ timeout: 10000 })
+    assert.match(await missing.locator('#loading span').textContent(), /素材/)
+    assert(await missing.locator('#download').isVisible())
+    await missing.unrouteAll()
+    await missing.locator('#retry').click()
+    await missing.waitForSelector('body[data-scene=gallery]', { state: 'attached' })
+    await missing.close()
+    console.log('PASS · blocked JavaScript, missing painting and retry')
+  }
 } finally {
   if (errors.length) console.error(errors)
   await browser.close()
-  await server.close()
+  await server?.close()
 }
