@@ -9,24 +9,25 @@ const types = {
   '.json': 'application/json',
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
+  '.mp3': 'audio/mpeg',
 }
 const files = {}
 for (const name of await readdir('public', { recursive: true, withFileTypes: true })) {
   if (!name.isFile() || name.name === 'third-party-notices.txt') continue
   const path = name.parentPath + '/' + name.name
-  const key = path.slice('public'.length)
+  const key = path.slice('public'.length).replace('/world/ridges.bin', '/world/ridges-v1.bin')
   const type = types[extname(name.name)]
   assert.ok(type, 'Unknown asset ' + name.name)
   // Read the post-build assets so Pages and the offline copy share one mesh.
   files[key] = 'data:' + type + ';base64,' + (await readFile('dist' + key)).toString('base64')
 }
 let html = await readFile('dist/index.html', 'utf8')
-// Start transferring the largest resource while the JS bundle loads. The
-// portable copy embeds all its resources and must never request this URL.
+// Only a direct link into the painting activates the preload. Ordinary
+// gallery visits leave the sculpture on the server until entry.
 const mesh = '/world/joconde-3d.glb'
 const revision = createHash('sha256').update(files[mesh]).digest('hex').slice(0, 12)
 const { size } = await stat('dist' + mesh)
-const preload = `<link id="sculpture-file" rel="preload" as="fetch" href=".${mesh}?v=${revision}" data-bytes="${size}" crossorigin />`
+const preload = `<link id="sculpture-file" as="fetch" href=".${mesh}?v=${revision}" data-bytes="${size}" crossorigin />`
 const web = html
   .replace('<body>', '<body data-download="./Passage-711.html">')
   .replace('</head>', '  ' + preload + '\n  </head>')

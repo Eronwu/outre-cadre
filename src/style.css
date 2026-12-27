@@ -892,3 +892,54 @@ progress::-webkit-progress-value {
     right: 13px;
   }
 }
+
+#music[aria-pressed='false'] .audible,
+#music[aria-pressed='true'] .silent {
+  display: none;
+}
+#music[aria-pressed='true'] {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #282219;
+}
+#music[aria-busy='true'] svg {
+  opacity: 0.55;
+}
+#enter[data-opening] {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  padding-inline: 22px;
+  gap: 12px;
+  background: linear-gradient(to right, #f5e5c6 var(--loaded), #cfb992 var(--loaded));
+}
+#enter[data-opening] svg {
+  display: none;
+}
+#enter[data-opening]::after {
+  content: '×';
+  font: 21px/1 sans-serif;
+}
+@media (max-width: 435px) {
+  nav {
+    gap: 4px;
+  }
+  #journal {
+    gap: 5px;
+    padding-inline: 9px;
+  }
+  .brand img {
+    display: none;
+  }
+  .brand {
+    font-size: clamp(16px, 5vw, 20px);
+  }
+}
+@media (max-width: 365px) {
+  #journal small {
+    display: none;
+  }
+  #journal {
+    width: 37px;
+  }
+}

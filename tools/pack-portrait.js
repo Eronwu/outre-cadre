@@ -14,20 +14,10 @@ const chunks = []
 let offset = 0
 await Promise.all([encoder.ready, decoder.ready])
 
-// Each Blender stream occupies one tightly packed view. Positions, indices
-// and pigments stay lossless. Only the lighting and strand phase have a
-// precision budget, checked with the same decoder as the browser.
+// Each Blender stream occupies one tightly packed view.
 assert.equal(doc.buffers.length, 1)
 assert.equal(doc.accessors.length, new Set(doc.accessors.map((a) => a.bufferView)).size)
 assert.equal(doc.accessors.length, doc.bufferViews.length)
-const precision = new Map()
-for (const mesh of doc.meshes) {
-  for (const { attributes } of mesh.primitives) {
-    if (attributes.NORMAL != null)
-      precision.set(attributes.NORMAL, { bits: 14, tolerance: 0.000125 })
-    if (attributes._FIBRE != null) precision.set(attributes._FIBRE, { bits: 19, tolerance: 0.001 })
-  }
-}
 const indices = new Set(doc.meshes.flatMap((mesh) => mesh.primitives.map((p) => p.indices)))
 function stream(id) {
   const a = doc.accessors[id]
@@ -90,23 +80,104 @@ for (const mesh of doc.meshes) {
     }
   }
 }
+// A crease or narrow strand can be much smaller than its parent mesh.
+// Use higher precision for a whole primitive if any face would collapse,
+// flip or change area substantially. Never remove faces for delivery.
+const parts = new Map()
+for (const mesh of doc.meshes) {
+  for (const p of mesh.primitives) {
+    for (const [name, id] of Object.entries(p.attributes))
+      parts.set(id, { name, primitive: p, material: doc.materials[p.material].name })
+  }
+}
+function safeGeometry(primitive, original, decoded) {
+  const a = doc.accessors[primitive.indices]
+  const bytes = reordered.get(primitive.indices) ?? stream(primitive.indices)
+  const Index = a.componentType === 5123 ? Uint16Array : Uint32Array
+  const ids = new Index(bytes.buffer, bytes.byteOffset, a.count)
+  const cross = (v, i, j, k) => {
+    const x = v[j] - v[i],
+      y = v[j + 1] - v[i + 1],
+      z = v[j + 2] - v[i + 2]
+    const u = v[k] - v[i],
+      w = v[k + 1] - v[i + 1],
+      t = v[k + 2] - v[i + 2]
+    return [y * t - z * w, z * u - x * t, x * w - y * u]
+  }
+  for (let pos = 0; pos < ids.length; pos += 3) {
+    const i = 3 * ids[pos],
+      j = 3 * ids[pos + 1],
+      k = 3 * ids[pos + 2]
+    const [x, y, z] = cross(original, i, j, k)
+    const [u, v, w] = cross(decoded, i, j, k)
+    if ((x - u) ** 2 + (y - v) ** 2 + (z - w) ** 2 > 0.12 * (x * x + y * y + z * z)) return false
+  }
+  return true
+}
+
+let fallback = 0
 for (const [id, a] of doc.accessors.entries()) {
   const view = doc.bufferViews[a.bufferView]
   const source = reordered.get(id) ?? stream(id)
-  const stride = source.length / a.count
   const mode = indices.has(id) ? 'TRIANGLES' : 'ATTRIBUTES'
-  const budget = precision.get(id)
-  const filter = budget ? 'EXPONENTIAL' : undefined
-  let floats
-  let filtered = source
-  if (budget) {
-    assert.equal(a.componentType, 5126)
-    floats = new Float32Array(source.buffer, source.byteOffset, source.length / 4)
-    filtered = encoder.encodeFilterExp(floats, a.count, stride, budget.bits, 'SharedComponent')
+  const part = parts.get(id)
+  let stride = source.length / a.count,
+    filter,
+    filtered = source
+  const floats =
+    a.componentType === 5126
+      ? new Float32Array(source.buffer, source.byteOffset, source.length / 4)
+      : null
+  let bytes, check
+  // Keep extra angular precision across the face and the eye glints.
+  if (part?.name === 'NORMAL') {
+    stride = ['Carnation', 'Iris', 'Sclera'].includes(part.material) ? 8 : 4
+    const unit = new Float32Array(a.count * 4)
+    for (let i = 0; i < a.count; i++) {
+      unit[4 * i] = floats[3 * i]
+      unit[4 * i + 1] = floats[3 * i + 1]
+      unit[4 * i + 2] = floats[3 * i + 2]
+    }
+    filter = 'OCTAHEDRAL'
+    filtered = encoder.encodeFilterOct(unit, a.count, stride, stride === 8 ? 11 : 8)
+    a.componentType = stride === 8 ? 5122 : 5120
+    a.normalized = true
+    view.byteStride = stride
   }
-  const bytes = encoder.encodeGltfBuffer(filtered, a.count, stride, mode)
-  const check = new Uint8Array(source.length)
-  decoder.decodeGltfBuffer(check, a.count, stride, bytes, mode, filter)
+  if (part?.name === '_FIBRE') {
+    filter = 'EXPONENTIAL'
+    filtered = encoder.encodeFilterExp(floats, a.count, stride, 16, 'SharedComponent')
+  }
+  if (part?.name === 'COLOR_0') {
+    assert.equal(a.componentType, 5123)
+    const channels = new Uint16Array(source.buffer, source.byteOffset, source.length / 2)
+    const pigment = channels.map((x) => Math.min(65535, Math.round(x / 16) * 16))
+    filtered = new Uint8Array(pigment.buffer)
+  }
+  for (let precision = 18; ; precision++) {
+    if (part?.name === 'POSITION') {
+      filter = precision <= 24 ? 'EXPONENTIAL' : undefined
+      filtered = filter
+        ? encoder.encodeFilterExp(floats, a.count, stride, precision, 'SharedComponent')
+        : source
+    }
+    bytes = encoder.encodeGltfBuffer(filtered, a.count, stride, mode)
+    check = new Uint8Array(a.count * stride)
+    decoder.decodeGltfBuffer(check, a.count, stride, bytes, mode, filter)
+    if (part?.name !== 'POSITION') break
+    const positions = new Float32Array(check.buffer)
+    if (filter && !safeGeometry(part.primitive, floats, positions)) continue
+    a.min = [Infinity, Infinity, Infinity]
+    a.max = [-Infinity, -Infinity, -Infinity]
+    for (let i = 0; i < positions.length; i++) {
+      assert(Math.abs(positions[i] - floats[i]) <= 0.000008)
+      const axis = i % 3
+      a.min[axis] = Math.min(a.min[axis], positions[i])
+      a.max[axis] = Math.max(a.max[axis], positions[i])
+    }
+    break
+  }
+
   if (mode === 'TRIANGLES') {
     // Triangle encoding may rotate the three corners but must preserve
     // both the vertices and winding. Check every face before shipping.
@@ -118,20 +189,31 @@ for (const [id, a] of doc.accessors.entries()) {
       const start = before[i] === after[i] ? 0 : before[i + 1] === after[i] ? 1 : 2
       for (let k = 0; k < 3; k++) assert.equal(after[i + k], before[i + ((start + k) % 3)])
     }
-  } else if (budget) {
+  } else if (part.name === 'NORMAL') {
+    const decoded = stride === 8 ? new Int16Array(check.buffer) : new Int8Array(check.buffer)
+    const scale = stride === 8 ? 32767 : 127
+    for (let i = 0; i < a.count; i++) {
+      const x = decoded[i * 4] / scale,
+        y = decoded[i * 4 + 1] / scale,
+        z = decoded[i * 4 + 2] / scale
+      const length = Math.hypot(x, y, z)
+      const cos = (x * floats[i * 3] + y * floats[i * 3 + 1] + z * floats[i * 3 + 2]) / length
+      assert(Math.abs(length - 1) < 0.007 && cos > (stride === 8 ? 0.99998 : 0.9995), 'Normal error')
+    }
+  } else if (part.name === '_FIBRE') {
     const decoded = new Float32Array(check.buffer)
-    for (let i = 0; i < decoded.length; i++) {
-      assert(Math.abs(decoded[i] - floats[i]) <= budget.tolerance, 'Shading precision exceeded')
-    }
-    if (a.type === 'VEC3') {
-      for (let i = 0; i < decoded.length; i += 3) {
-        const length = Math.hypot(decoded[i], decoded[i + 1], decoded[i + 2])
-        assert(Math.abs(length - 1) < 0.00025, 'Non-unit normal')
-      }
-    }
+    for (let i = 0; i < decoded.length; i++) assert(Math.abs(decoded[i] - floats[i]) <= 0.009)
+  } else if (part.name === 'COLOR_0') {
+    const original = new Uint16Array(source.buffer, source.byteOffset, source.length / 2)
+    const decoded = new Uint16Array(check.buffer)
+    for (let i = 0; i < original.length; i++) assert(Math.abs(original[i] - decoded[i]) <= 8)
   } else {
-    assert(source.equals(check), 'A vertex changed during compression')
+    assert.equal(part.name, 'POSITION')
   }
+  view.byteLength = check.length
+  view.byteOffset = fallback
+  fallback += (check.length + 3) & ~3
+
   view.buffer = 1
   view.extensions = {
     [extension]: {
@@ -148,8 +230,9 @@ for (const [id, a] of doc.accessors.entries()) {
   chunks.push(bytes, padding)
   offset += bytes.length + padding.length
 }
-doc.extensionsUsed = [...(doc.extensionsUsed || []), extension]
-doc.extensionsRequired = [...(doc.extensionsRequired || []), extension]
+doc.extensionsUsed = [...(doc.extensionsUsed || []), extension, 'KHR_mesh_quantization']
+doc.extensionsRequired = [...(doc.extensionsRequired || []), extension, 'KHR_mesh_quantization']
+doc.buffers[0].byteLength = fallback
 doc.buffers[0].extensions = { [extension]: { fallback: true } }
 doc.buffers.unshift({ byteLength: offset })
 

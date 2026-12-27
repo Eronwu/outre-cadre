@@ -20,14 +20,18 @@ export function inspection({ closeUp = false } = {}) {
     // use a longer lens so the nose never looms over the jaw.
     const approach = clamp(zoom / 0.68, 0, 1)
     const x = chair.x - 0.019 * approach
-    const y = terrace.level + 1.275 - 0.52 * (1 - zoom) ** 2.18
+    // The hem reaches half a metre toward the viewer beyond the pivot.
+    // Lower the framing only at full length, leaving the easel lens intact.
+    const full = (1 - approach) ** 2
+    const y = terrace.level + 1.275 - 0.52 * (1 - zoom) ** 2.18 - 0.107 * full
     const z = chair.z + 0.15 - 0.097 * approach
-    const distance = painter.z - z + 1.2 * (1 - approach) ** 2
-    const span = 1.75 * 0.15 ** zoom * Math.max(1, 0.792 / camera.aspect)
+    const distance = painter.z - z + 1.2 * full
+    const span = 1.75 * 0.15 ** zoom * Math.max(1 + 0.119 * full, 0.792 / camera.aspect)
     const ca = Math.cos(angle),
       sa = Math.sin(angle)
-    const ce = Math.cos(elevation),
-      se = Math.sin(elevation)
+    const pitch = Math.max(elevation, -0.165 + 0.023 * full)
+    const ce = Math.cos(pitch),
+      se = Math.sin(pitch)
     // Off-axis frustum, equivalent to cropping a larger photograph.
     // Continuously recenter the lens when turning away from the easel.
     const weight = Math.max(0, ca) ** 4 * approach
@@ -39,7 +43,7 @@ export function inspection({ closeUp = false } = {}) {
       y + distance * se + up * ce,
       z + flat * ca - right * sa,
     )
-    camera.rotation.set(-elevation, angle, 0, 'YXZ')
+    camera.rotation.set(-pitch, angle, 0, 'YXZ')
     camera.fov = (360 / Math.PI) * Math.atan(span / (2 * distance))
     camera.updateProjectionMatrix()
     const m = camera.projectionMatrix.elements

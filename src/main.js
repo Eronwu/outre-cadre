@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { music } from './music.js'
 import { materials } from './build.js'
 import { loadFigure, painter, chair, portraitFov } from './sitter.js'
 import { studioLens } from './sfumato.js'
@@ -98,52 +99,102 @@ async function start() {
   }
   resize()
   window.addEventListener('resize', resize)
-  const manager = new T.LoadingManager()
-  // The sculpture accounts for about 60% of the scene download. Report its
-  // exact transfer separately from the overall scene preparation estimate.
+  const startView = new URLSearchParams(location.search).get('view')
+  const direct = startView === 'portrait' || startView === 'orbit'
+  const soundtrack = music($('#music'), toast)
+  let lookingAtFeast = false,
+    turnTimer
+  function hallMusic(feast, immediate = false) {
+    if (!immediate && lookingAtFeast === feast) return
+    lookingAtFeast = feast
+    clearTimeout(turnTimer)
+    const play = () => soundtrack.visit(feast ? 'cana' : 'gallery')
+    // Walking past the painting should not make the score flicker.
+    if (immediate) play()
+    else turnTimer = setTimeout(play, 700)
+  }
   const bar = $('#loading progress')
   const transfer = $('#model-progress')
-  // The stream reports decoded bytes. Pages may send a gzip Content-Length.
   const modelSize = Number($('#sculpture-file')?.dataset.bytes)
+  const entry = $('#enter')
   let sculpture = 0,
-    scenery = 0
+    scenery = 0,
+    opening = false
+  let world, gate, preparation
   function progress() {
-    bar.value = 0.6 * sculpture + 0.4 * scenery
+    const ratio = 0.6 * sculpture + 0.4 * scenery
+    if (direct) bar.value = ratio
+    if (opening) {
+      const percent = Math.min(99, Math.floor(100 * ratio)) + '%'
+      entry.style.setProperty('--loaded', percent)
+      $('#enter span').textContent = copy.preparing + ' · ' + percent
+    }
   }
   function modelProgress({ loaded }) {
     if (bar.hidden || !document.body.dataset.download) return
     if (modelSize) sculpture = Math.min(1, loaded / modelSize)
     const amount = modelSize ? Math.floor(sculpture * 100) + '%' : (loaded / 1e6).toFixed(1) + ' MB'
-    const label = copy.sculpture + ' · ' + amount
-    if (transfer.textContent === label) return
     transfer.hidden = false
-    transfer.textContent = label
+    transfer.textContent = copy.sculpture + ' · ' + amount
     progress()
   }
-  const loaded = new Promise((resolve, reject) => {
-    manager.onProgress = (_, n, total) => {
-      scenery = n / total
-      progress()
-    }
-    manager.onLoad = resolve
-    manager.onError = (url) => reject(new Error('Cannot load ' + url))
-  })
-  manager.itemStart('bootstrap')
-  const m = materials(manager)
-  const hall = gallery(m)
-  const returnFrame = new T.WebGLRenderTarget(1024, 1536, { colorSpace: T.SRGBColorSpace })
-  const prepare = async () => {
-    const [world, gate, portrait] = await Promise.all([
-      landscape(m, returnFrame.texture),
-      passage(renderer, renderWorld),
-      loadFigure(m, modelProgress),
-    ])
-    world.scene.add(portrait)
-    sculpture = 1
-    manager.itemEnd('bootstrap')
-    return { world, gate }
+  // Each scene owns its textures. Hold the batch open while async geometry
+  // is being built, since the landscape also requests its distant panorama.
+  function batch(build, update) {
+    const manager = new T.LoadingManager()
+    const textures = new Promise((resolve, reject) => {
+      manager.onProgress = (_, n, count) => update(n / count)
+      manager.onLoad = resolve
+      manager.onError = () => reject(new Error('A scene texture failed to load'))
+    })
+    manager.itemStart('scene')
+    const geometry = Promise.resolve()
+      .then(() => build(materials(manager)))
+      .finally(() => manager.itemEnd('scene'))
+    return Promise.all([geometry, textures]).then(([result]) => result)
   }
-  const [{ world, gate }] = await Promise.all([prepare(), loaded])
+  const hallReady = batch(gallery, (ratio) => {
+    if (!direct) bar.value = ratio
+  })
+  function prepare() {
+    if (preparation) return preparation
+    sculpture = scenery = 0
+    // A failed attempt may still have outstanding responses when the
+    // visitor retries. Only the current attempt owns the progress display.
+    const attempt = batch(
+      async (m) => {
+        const [valley, passageEffect, sitter] = await Promise.all([
+          landscape(m, returnFrame.texture),
+          passage(renderer, renderWorld),
+          loadFigure(m, (event) => {
+            if (preparation === attempt) modelProgress(event)
+          }),
+        ])
+        valley.scene.add(sitter)
+        if (preparation === attempt) sculpture = 1
+        return { valley, passageEffect }
+      },
+      (amount) => {
+        if (preparation !== attempt) return
+        scenery = Math.max(scenery, amount)
+        progress()
+      },
+    )
+      .then(async ({ valley, passageEffect }) => {
+        await renderer.compileAsync(valley.scene, other)
+        gate = passageEffect
+        world = valley
+      })
+      .catch((error) => {
+        preparation = null
+        throw error
+      })
+    preparation = attempt
+    return preparation
+  }
+  const returnFrame = new T.WebGLRenderTarget(1024, 1536, { colorSpace: T.SRGBColorSpace })
+  const [hall] = await Promise.all([hallReady, direct && prepare()])
+
   const startPose = () => ({
     x: 0,
     z: innerWidth < 550 ? 2.32 : 2.26,
@@ -156,8 +207,10 @@ async function start() {
     galleryStop = 0
   function setStop(i) {
     if (transition || inside || notes.panel.open) return
+    if (opening) waiting(false)
     pause()
     galleryStop = i
+    hallMusic(i === 2, true)
     const overview = { x: 0, y: lisa.y, z: 17.6, yaw: 0, pitch: 0.155 }
     const feast = {
       x: 0,
@@ -185,13 +238,47 @@ async function start() {
   renderer.setRenderTarget(returnFrame)
   renderer.render(hall.scene, reverseCamera)
   renderer.setRenderTarget(null)
-  const warm = renderer.compileAsync(world.scene, other)
   $('#loading').classList.add('hide')
   setTimeout(() => {
     if ($('#loading').classList.contains('hide')) $('#loading').hidden = true
   }, 550)
+  function waiting(value) {
+    opening = value
+    entry.toggleAttribute('data-opening', value)
+    if (value) {
+      entry.title = copy.cancel
+      entry.setAttribute('aria-label', copy.cancel)
+      progress()
+    } else {
+      entry.removeAttribute('title')
+      entry.removeAttribute('aria-label')
+      $('#enter span').textContent = copy.enter
+    }
+  }
   function go(enter) {
-    if (transition || notes.panel.open) return
+    if (transition || opening || notes.panel.open) return
+    if (enter && !world) {
+      pause()
+      waiting(true)
+      // A visitor can stay in the hall while the assets finish loading.
+      // Keep one preparation in flight and never enter after cancellation.
+      prepare().then(
+        () => {
+          if (!opening) return
+          waiting(false)
+          if (!entry.hidden && !notes.panel.open) go(true)
+        },
+        () => {
+          if (!opening) return
+          waiting(false)
+          toast(copy.retryWorld)
+        },
+      )
+      return
+    }
+    clearTimeout(turnTimer)
+    if (enter) soundtrack.visit('valley')
+    else hallMusic(false, true)
     if (orbit) easel()
     pause()
     stroll = null
@@ -216,6 +303,7 @@ async function start() {
   }
   function contextAction() {
     if (transition || notes.panel.open) return
+    if (opening) return waiting(false)
     if (inside) {
       if (facingFrame()) go(false)
       else if (!stand) startWalk()
@@ -262,7 +350,7 @@ async function start() {
     { passive: false },
   )
   $('#explore').onclick = contextAction
-  $('#enter').onclick = () => go(true)
+  entry.onclick = () => (opening ? waiting(false) : go(true))
   $('#inspect').onclick = contextAction
   $('#exit').onclick = () => go(false)
   $('#locate').onclick = reset
@@ -277,9 +365,7 @@ async function start() {
     }
   }
   document.addEventListener('fullscreenchange', () =>
-    full
-      .querySelector('use')
-      .setAttribute('href', document.fullscreenElement ? '#collapse' : '#expand'),
+    full.querySelector('use').setAttribute('href', document.fullscreenElement ? '#collapse' : '#expand'),
   )
   window.addEventListener('blur', pause)
   document.addEventListener('visibilitychange', pause)
@@ -299,12 +385,16 @@ async function start() {
       case 'Enter':
         contextAction()
         break
+      case 'KeyM':
+        $('#music').click()
+        break
       case 'KeyO':
         toggleInspection()
         break
       case 'Escape':
       case 'KeyB':
-        orbit ? easel() : inside ? go(false) : reset()
+        if (opening) waiting(false)
+        else orbit ? easel() : inside ? go(false) : reset()
         break
       case 'KeyT':
         setStop((galleryStop + 1) % 3)
@@ -543,12 +633,14 @@ async function start() {
       const toward = pose.z > 0 && Math.abs(pose.x) < 5.5 && Math.cos(pose.yaw) > 0.4
       const canEnter = toward && pose.z < 5.6 && Math.abs(pose.x) < 2.4 && Math.abs(pose.pitch) < 0.72
       const opposite = pose.z > 0 && Math.cos(pose.yaw) < -0.6
+      hallMusic(opposite)
       const label = opposite ? 2 : toward && !overview ? 0 : 1
       text('#eyebrow', copy.museum)
       text('#title', copy.art[label])
       text('#subtitle', copy.credits[label])
       text('#gallery-view span', copy.change[galleryStop])
-      $('#enter').hidden = !canEnter
+      if (opening && (!canEnter || notes.panel.open)) waiting(false)
+      entry.hidden = !canEnter
       $('#locate').hidden = canEnter || galleryStop === 2
     }
   }
@@ -613,8 +705,8 @@ async function start() {
     else gate.render(hall.scene, world.scene, camera, other, smooth(0.36, 0.94, a))
     if (t >= 1) arrive(enter)
   }
-  const startView = new URLSearchParams(location.search).get('view')
-  if (startView === 'portrait' || startView === 'orbit') {
+  if (direct) {
+    soundtrack.visit('valley')
     arrive(true)
     if (startView === 'orbit') {
       orbit = inspection({ closeUp: true })
@@ -623,6 +715,8 @@ async function start() {
     }
   } else document.body.dataset.scene = 'gallery'
   localize(() => {
+    soundtrack.label()
+    if (opening) waiting(true)
     pause()
     labels()
   })
@@ -646,6 +740,5 @@ async function start() {
     fail('WebGL context lost')
   })
   renderer.setAnimationLoop(frame)
-  await warm
 }
 start().catch(fail)

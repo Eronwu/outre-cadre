@@ -178,7 +178,7 @@ function portraitMaterial(name, fibres) {
 }
 
 export async function loadFigure(m, onProgress) {
-  // Pages preloads a versioned URL. The standalone file embeds the mesh.
+  // Direct links preload the versioned file. Ordinary visits fetch it on entry.
   const url = document.getElementById('sculpture-file')?.href ?? asset('/world/joconde-3d.glb')
   const buffer = await new T.FileLoader().setResponseType('arraybuffer').loadAsync(url, onProgress)
   const { scene: group } = await new GLTFLoader()

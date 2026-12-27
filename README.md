@@ -12,6 +12,8 @@ This is a free, independent art project with no ads, sponsorship or affiliation 
 
 Use **Step inside** or walk straight ahead. Select **Stand and explore** to step around the sitter. Approach the easel, compass and sealed letter for a historical note, a close look at the painting and an original fictional story. Choose **Painter’s view** to return to the initial composition, or **Back to the gallery** to leave.
 
+Select the **speaker** or press **M** to hear the music. Press **T** twice from the starting position to face *The Wedding Feast at Cana* and hear the banquet music. Press **T** once more to return to Leonardo, then enter the painting to hear the valley theme. You can also turn toward Veronese as you walk. Hold the view for a moment to change the music. The gallery remembers your choice of sound on or off. Playback waits for your first interaction.
+
 [**Open the close-up**](https://eronwu.github.io/outre-cadre/?view=orbit) to see the face from the painter’s position. Choosing **View in 3D** from [**Painter’s view**](https://eronwu.github.io/outre-cadre/?view=portrait) starts at an angle so you can see the depth of the face. Drag to orbit the chair. Scroll, pinch or use the zoom buttons to study the eyelids, crossed fingers and folds of the veil. Press **O** or **Esc** to return to the easel. Only the camera moves around the still figure.
 
 | At the easel and in the studio | Behind the sitter |
@@ -19,6 +21,8 @@ Use **Step inside** or walk straight ahead. Select **Stand and explore** to step
 | ![Detail of the original painting on the left and the Blender sculpture on the right](docs/screens/comparison.jpg) | ![View behind the sitter in the game](docs/screens/reverse.jpg) |
 
 The comparison pairs a detail of Leonardo’s panel on the left with a render of the game’s sculpture from the easel on the right. Tests check eye positions, perspective and colour differences around the eyes, mouth, jaw and hands. A single painting leaves the depth of the face, the profile, the back of the head and the hidden folds open to interpretation.
+
+![Both profiles and the painter’s view of the same sculpture in neutral surroundings](docs/screens/profiles.jpg)
 
 | Control | Action |
 | --- | --- |
@@ -30,6 +34,7 @@ The comparison pairs a detail of Leonardo’s panel on the left with a render of
 | Drag the scene | Look around |
 | E or Enter | Enter, rise, read or return through the frame |
 | T | Switch between the portrait, the room and Veronese’s painting |
+| M | Turn music on or off |
 | J, H, F | Field notes, guide, full screen |
 | Esc or B | Close a note, end inspection or return to the gallery |
 
@@ -42,6 +47,8 @@ On touchscreens use the joystick to move and drag elsewhere to look around. Engl
 ## Run locally
 
 Use a WebGL 2 browser with hardware acceleration. For the offline edition, right-click the single-file link above and save the linked HTML file, or use **Visitor guide → Download the offline edition**. Open it directly from disk. No server or model service is needed. Browser storage for the local file is separate from the hosted game.
+
+The online gallery loads about 2.65 MB of resources before HTTP compression. The first crossing loads the sculpture and valley. Select the progress button again to stay in the room while they finish loading. A direct link to the painting loads both scenes immediately. Music loads one track at a time when enabled. The single-file edition includes all three tracks and both scenes in about 13.9 MB.
 
 Development uses Node.js 24 and npm.
 
@@ -87,6 +94,8 @@ npm test
 
 The figure build reads `tools/anatomy.npz` and `tools/glazes.csv` and writes a self-contained Blender scene to `release/La-Joconde.blend` and the uncompressed mesh to `public/world/joconde-3d.glb`. In Blender, render with **F12**. The **Easel** camera frames the full composition. The **Study** camera frames the eyes and smile from the same optical centre. The translucent veil is hidden in the solid viewport so you can inspect the hair. It is visible in the render and the game.
 
-The web build uses meshoptimizer for both the Pages site and the single-file edition. It preserves every position, pigment and oriented triangle. Only the surface normals and the parameter that controls hair highlights use reduced precision. The build decodes the result with the browser’s decoder and checks every attribute against the source. The GPL-3.0-or-later notice applies to the Blender scripts listed in [Rights and scope](docs/RIGHTS.md).
+The figure build checks the contacts between the sleeves, hands, skirt and chair. Camera tests project the whole figure at different angles to catch clipping at full length.
+
+The web build uses meshoptimizer for Pages and the single-file edition. It decodes every stream with the browser’s decoder, checks triangle winding and increases precision on delicate parts to avoid collapsed or inverted faces. Each position coordinate stays within 0.008 mm of the Blender export. Each pigment channel stays within 8 steps on a 16-bit scale. The build also checks normal directions and hair highlights. Valley coordinates use lossless row differences. The GPL-3.0-or-later notice applies to the Blender scripts listed in [Rights and scope](docs/RIGHTS.md).
 
 The upstream DA360 constructor may report that its separate pretraining file is missing. The reconstruction then loads the complete checkpoint and fails if a required parameter is absent.

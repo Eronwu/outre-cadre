@@ -44,6 +44,16 @@ Reproductions from Wikimedia Commons have been resized and converted to WebP. Th
 
 The valley and trees were made with built-in ImageGen. The [prompt record](PROMPTS.md) gives the input references.
 
+## Music
+
+Three original instrumental loops were created for Passage 711 with OpenAI Sound, then edited for continuous playback and encoded as mono MP3 files. The music is a contemporary interpretation of each setting.
+
+| Location | File | Loop duration |
+| --- | --- | --- |
+| Room 711 | [gallery.mp3](../public/music/gallery.mp3) | 44 s |
+| Facing Veronese’s banquet | [cana.mp3](../public/music/cana.mp3) | 32.73 s |
+| Inside Leonardo’s landscape | [valley.mp3](../public/music/valley.mp3) | 68 s |
+
 ## The sculpted sitter
 
 The neutral head, neck and hand topology comes from Dan Ulrich’s [Human Base Meshes](https://www.blender.org/download/demo-files/) for Blender Studio, released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The source is version 1.4.1 of the [asset bundle](https://download.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip) with SHA-256 `811f43accbb31a88266d932f8f5563b2d13586fca0ba2693aad1f5fe582b3515`.

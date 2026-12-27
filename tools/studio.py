@@ -9,10 +9,10 @@
 
 """Shared Blender studio and carved seat. Geometry uses metres, Z up."""
 
-import json
 import math
 import os
-import struct
+from functools import cache
+from itertools import pairwise
 from pathlib import Path
 
 import bpy
@@ -36,78 +36,274 @@ scene.cycles.use_denoising = True
 scene.view_settings.view_transform = "Standard"
 
 
-def material(name, color):
-    m = bpy.data.materials.new(name=name)
-    m.diffuse_color = (*color, 1)
-    m.use_nodes = True
-    nt = m.node_tree
-    base = nt.nodes.get("Principled BSDF")
-    base.inputs["Base Color"].default_value = (*color, 1)
-    return m
-
-
-WOOD = material("Walnut", (0.12, 0.041, 0.016))
-GOLD = material("Brass", (0.56, 0.29, 0.073))
-GOLD.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 0.47
-
-
 def seat():
-    parts = []
+    """A walnut chair. The dimensions below are millimetres from the floor.
+    Front legs sit behind the falling skirt. The rear stiles carry two
+    bowed rails and meet the short return of the armrest under the elbow.
+    """
+    timber, brass = [], []
+    wood = [113, 61, 33]
+    gold = [204, 149, 73]
 
-    def object_at(kind, x, y, z, width, depth, height, mat):
-        loc = (x, y, z)
-        if kind == "box":
-            bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
-        elif kind == "post":
-            bpy.ops.mesh.primitive_cylinder_add(vertices=18, radius=0.5, depth=1, location=loc)
-        else:
-            bpy.ops.mesh.primitive_uv_sphere_add(
-                segments=16, ring_count=10, radius=0.5, location=loc
-            )
-        o = bpy.context.object
-        o.scale = (width, depth, height)
-        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-        if kind == "box":
-            bevel = o.modifiers.new(name="Hand rubbed edges", type="BEVEL")
-            bevel.width = min(0.004, 0.32 * min(width, depth, height))
-            bevel.segments = 2
-            bpy.ops.object.modifier_apply(modifier=bevel.name)
-        o.data.materials.append(mat)
-        parts.append(o)
+    def piece(grid, metal=False):
+        (brass if metal else timber).append(grid)
 
-    object_at("box", 0, 0.02, 0.478, 0.545, 0.444, 0.041, WOOD)
-    object_at("box", 0, 0.024, 0.45, 0.51, 0.4, 0.02, WOOD)
+    def spindle(start, end, profile, metal=False, sides=18):
+        direction = unit(np.array(end) - start)
+        axis = unit(np.cross(direction, [0, 1, 0] if abs(direction[1]) < 0.9 else [0, 0, 1]))
+        perp = np.cross(direction, axis)
+        angle = np.arange(sides) * 2 * np.pi / sides
+        d, r = np.array(profile).T
+        circle = np.cos(angle)[:, None] * axis + np.sin(angle)[:, None] * perp
+        piece((start + d[:, None] * direction)[:, None] + r[:, None, None] * circle, metal)
+
+    def ring(x, d, h, r):
+        spindle([x, h, d], [x, h + 1, d], [(0, r - 1), (1, r), (3.5, r), (4.5, r - 1)], True)
+
     for s in [-1, 1]:
-        for d in [-0.134, 0.193]:
-            x = 0.216 * s
-            object_at("post", x, d, 0.227, 0.039, 0.039, 0.446, WOOD)
-            for h, r, mat in [
-                (0.026, 0.049, WOOD),
-                (0.122, 0.046, WOOD),
-                (0.38, 0.05, WOOD),
-                (0.394, 0.049, GOLD),
-            ]:
-                object_at("post", x, d, h, r, r, 0.013, mat)
-        object_at("post", s * 0.217, 0.197, 0.658, 0.034, 0.034, 0.346, WOOD)
-        object_at("post", s * 0.217, 0.197, 0.822, 0.043, 0.043, 0.012, GOLD)
-        object_at("knob", s * 0.217, 0.197, 0.85, 0.049, 0.049, 0.057, WOOD)
-        object_at("box", s * 0.216, 0.03, 0.13, 0.025, 0.337, 0.028, WOOD)
-    for h in [0.58, 0.744]:
-        object_at("box", 0, 0.198, h, 0.45, 0.034, 0.054, WOOD)
-        object_at("box", 0, 0.217, h, 0.423, 0.003, 0.004, GOLD)
-    object_at("box", 0, 0.193, 0.153, 0.444, 0.029, 0.035, WOOD)
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in parts:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = parts[0]
-    bpy.ops.object.join()
-    bpy.context.object.name = "Carved walnut chair"
-    # Solid wood and brass use no maps. Removing the generated bevel UVs
-    # also avoids sub-ULP chart differences across Blender worker threads.
-    mesh = bpy.context.object.data
-    mesh.name = "Chaise • walnut and brass"
-    while mesh.uv_layers:
-        mesh.uv_layers.remove(mesh.uv_layers[0])
+        x = 251 * s
+        for d in [-186, 120]:
+            spindle(
+                [x, 0, d],
+                [x, 1, d],
+                [
+                    (0, 18),
+                    (2, 20),
+                    (9, 21),
+                    (14, 18),
+                    (17, 16),
+                    (22, 17),
+                    (26, 21),
+                    (36, 23),
+                    (44, 21),
+                    (53, 16),
+                    (57, 16),
+                    (61, 18),
+                    (72, 18),
+                    (106, 20),
+                    (119, 21),
+                    (166, 21),
+                    (169, 24),
+                    (176, 24),
+                    (178, 19),
+                    (204, 17),
+                    (244, 14),
+                    (279, 16),
+                    (305, 20),
+                    (322, 25),
+                    (333, 25),
+                    (344, 22),
+                    (352, 17),
+                    (359, 17),
+                    (362, 23),
+                    (369, 23),
+                    (372, 20),
+                    (384, 19),
+                    (392, 25),
+                    (401, 25),
+                    (406, 23),
+                    (449, 23),
+                ],
+            )
+            for level, r in [(58, 18.7), (172, 25), (366, 24)]:
+                ring(x, d, level, r)
+        spindle(
+            [x, 481, -186],
+            [x, 482, -186],
+            [
+                (0, 21),
+                (33, 21),
+                (40, 22),
+                (44, 19),
+                (66, 18),
+                (92, 22),
+                (122, 22),
+                (129, 19),
+                (144, 16),
+                (176, 15),
+                (202, 18),
+                (218, 21),
+                (310, 21),
+                (315, 23),
+                (320, 23),
+                (325, 17),
+                (330, 13),
+                (337, 13),
+                (343, 20),
+                (351, 23),
+                (359, 22),
+                (368, 16),
+                (371, 8),
+                (375, 4),
+            ],
+        )
+        ring(x, -186, 798, 24)
+        ring(x, -186, 809, 17)
+        # Tenons run into the thick sections of the turned uprights.
+        spindle(
+            [x, 132, -186],
+            [x, 132, 120],
+            [
+                (0, 14),
+                (29, 14),
+                (35, 17),
+                (40, 17),
+                (46, 12),
+                (86, 10),
+                (151, 13),
+                (220, 10),
+                (260, 12),
+                (266, 17),
+                (271, 17),
+                (277, 14),
+                (306, 14),
+            ],
+        )
+    for y in [145, 415]:
+        r = 15 if y == 145 else 22
+        spindle(
+            [-251, y, -186],
+            [251, y, -186],
+            [
+                (0, r),
+                (33, r),
+                (38, r + 3),
+                (45, r + 3),
+                (49, r - 1),
+                (85, r - 3),
+                (417, r - 3),
+                (453, r - 1),
+                (457, r + 3),
+                (464, r + 3),
+                (469, r),
+                (502, r),
+            ],
+        )
+
+    # Four curved quarters of the apron and the radiused seat moulding.
+    def board(thickness, metal=False):
+        grid = []
+        for h, wx, wz, r in thickness:
+            row = []
+            for q, (sx, sz) in enumerate([(1, 1), (-1, 1), (-1, -1), (1, -1)]):
+                for a in np.linspace(0, PI / 2, 8) + q * PI / 2:
+                    row.append(
+                        [sx * (wx - r) + r * np.cos(a), h, sz * (wz - r) + r * np.sin(a) - 11]
+                    )
+            grid.append(row)
+        piece(np.array(grid), metal)
+
+    board(
+        [
+            (409, 262, 189, 48),
+            (412, 277, 197, 47),
+            (419, 278, 197, 47),
+            (423, 274, 193, 46),
+            (442, 274, 193, 46),
+            (449, 284, 208, 54),
+            (452, 292, 214, 56),
+            (457, 293, 215, 57),
+            (462, 290, 214, 56),
+            (466, 286, 211, 56),
+            (470, 298, 219, 55),
+            (478, 301, 222, 55),
+            (486, 301, 222, 55),
+            (492, 296, 217, 55),
+            (494, 282, 203, 55),
+        ]
+    )
+    board([(454, 294, 216, 57), (457, 294, 216, 57)], True)
+    board([(482, 302, 223, 55), (484, 302, 223, 55)], True)
+    t = np.linspace(-1, 1, 31)
+
+    def rail(y, half, bow, rise, metal=False, back=0):
+        centre = -186 - bow * (1 - t * t) + back
+        height = y + rise * (1 - t * t)
+        edge = 1.7 if metal else 15
+        profile = np.array(
+            [
+                [-0.86, -1],
+                [0.86, -1],
+                [1, -0.82],
+                [1, 0.82],
+                [0.86, 1],
+                [-0.86, 1],
+                [-1, 0.82],
+                [-1, -0.82],
+            ]
+        ) * [half, edge]
+        grid = np.empty((len(t), len(profile), 3))
+        grid[:, :, 0] = 251 * t[:, None]
+        grid[:, :, 1] = height[:, None] + profile[:, 0]
+        grid[:, :, 2] = centre[:, None] + profile[:, 1]
+        piece(grid, metal)
+
+    for h, rise, half in [(582, 6, 20), (750, 38, 39)]:
+        rail(h, half, 27, rise)
+        for s in [-1, 1]:
+            rail(h + s * (half - 7), 1.5, 27, rise, True, -15.5)
+    for x in range(-200, 201, 50):
+        depth = -186 - 27 * (1 - (x / 251) ** 2)
+        spindle(
+            [x, 588, depth],
+            [x, 589, depth],
+            [
+                (0, 9),
+                (21, 9),
+                (25, 11),
+                (29, 11),
+                (38, 7),
+                (73, 5.5),
+                (99, 7),
+                (108, 11),
+                (113, 11),
+                (117, 9),
+                (169, 9),
+            ],
+            False,
+            12,
+        )
+    # Inlaid lozenges across the bowed crest.
+    for x in range(-185, 186, 74):
+        y = 750 + 38 * (1 - (x / 251) ** 2)
+        d = -186 - 27 * (1 - (x / 251) ** 2) - 15.5
+        for size in [11, 17]:
+            path = [
+                [x - size, y, d],
+                [x, y + size, d],
+                [x + size, y, d],
+                [x, y - size, d],
+                [x - size, y, d],
+            ]
+            for a, b in pairwise(path):
+                for point in [a, b]:
+                    point[2] = -202 - 27 * (1 - (point[0] / 251) ** 2)
+                spindle(
+                    a, b, [(-0.5, 1.2), (np.linalg.norm(np.subtract(a, b)) + 0.5, 1.2)], True, 7
+                )
+    for pieces, label, rgb in [
+        (timber, "Chaise • turned walnut", wood),
+        (brass, "Filet • brass inlay", gold),
+    ]:
+        verts, faces = [], []
+        offset = 0
+        for grid in pieces:
+            points, polys = rings(grid)
+            verts.append(points)
+            faces.extend([[i + offset for i in f] for f in polys])
+            offset += len(points)
+        xyz = np.concatenate(verts)
+        x, y, d = xyz.T
+        grain = (
+            1 + 0.03 * np.sin(0.53 * y + 0.128 * d) + 0.05 * np.cos(0.32 * x + 0.12 * d + 0.027 * y)
+        )
+        part(
+            label,
+            (xyz - [0, 1045, 0]) * [1, -1, 1] / (K * 1000) + [480, 715.5, 0],
+            faces,
+            "Galon" if pieces is brass else "Noyer",
+            tint(rgb, grain),
+        )
 
 
 def studio():
@@ -177,28 +373,6 @@ def studio():
                 v.overlay.show_overlays = False
 
 
-def order_chair_triangles(path):
-    # Blender's parallel bevel operation assigns the same triangles in a
-    # variable order. Sort opaque seat primitives without changing winding.
-    data = bytearray(path.read_bytes())
-    end = 20 + struct.unpack_from("<I", data, 12)[0]
-    doc = json.loads(data[20:end])
-    for mesh in doc["meshes"]:
-        for primitive in mesh["primitives"]:
-            name = doc["materials"][primitive["material"]]["name"]
-            if name not in ("Walnut", "Brass"):
-                continue
-            a = doc["accessors"][primitive["indices"]]
-            view = doc["bufferViews"][a["bufferView"]]
-            assert primitive.get("mode", 4) == 4 and a["count"] % 3 == 0
-            fmt = {5123: "<HHH", 5125: "<III"}[a["componentType"]]
-            start = end + 8 + view.get("byteOffset", 0) + a.get("byteOffset", 0)
-            stop = start + (a["count"] // 3) * struct.calcsize(fmt)
-            faces = sorted(struct.iter_unpack(fmt, data[start:stop]))
-            data[start:stop] = b"".join(struct.pack(fmt, *face) for face in faces)
-    path.write_bytes(data)
-
-
 def export(stem):
     bpy.ops.export_scene.gltf(
         filepath=str(WORLD / (stem + ".glb")),
@@ -216,7 +390,6 @@ def export(stem):
         export_vertex_color="ACTIVE",
         export_all_vertex_colors=False,
     )
-    order_chair_triangles(WORLD / (stem + ".glb"))
 
 
 def studio_finish():
@@ -618,6 +791,15 @@ def part(name, points, faces, material_name, finish):
     p = np.asarray(points, dtype=float).reshape(-1, 3)
     if not np.isfinite(p).all():
         raise ValueError("Invalid coordinates on " + name)
+    if material_name in {"Chevelure", "Voile"}:
+        # Gather the locks beside the jaw under the edge of the veil.
+        x, h, d = p.T
+        reach = ease(225, 346, h) * ease(735, 590, h) * ease(26, 132, d)
+        turn = 20 * ease(420, 347, x) + 19 * ease(516, 581, x)
+        p = lift(
+            *project(p).T,
+            d - reach * turn - ease(512, 685, h) * ease(88, 172, d) * 32 * ease(448, 355, x),
+        )
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(blender_xyz(p).tolist(), [], faces)
     mesh.update()
@@ -648,23 +830,72 @@ def part(name, points, faces, material_name, finish):
     return obj
 
 
-def verify_hands():
-    """Test the triangulated surfaces, including the webs between fingers."""
+def verify_fit():
+    """Check the solid joins, hand contact, closed cloth and both profile views."""
 
+    @cache
     def surface(prefix):
         mesh = next(o.data for o in scene.objects if o.name.startswith(prefix))
         mesh.calc_loop_triangles()
         faces = [tuple(t.vertices) for t in mesh.loop_triangles]
         tree = BVHTree.FromPolygons([v.co for v in mesh.vertices], faces, all_triangles=True)
-        if prefix.startswith("Main"):
+        if prefix.startswith(("Main", "Visage", "Jupe", "Manche", "Étole")):
             for i, j in tree.overlap(tree):
                 if i < j and set(faces[i]).isdisjoint(faces[j]):
                     raise ValueError(f"{prefix}: intersecting faces {i} and {j}")
         return tree
 
+    # Check the full sockets and lip seam, including hidden faces.
+    surface("Visage")
+    chair = [
+        "Chaise",
+        "Accoudoir",
+        "Traverse",
+        "Console • walnut",
+        "Console • far",
+        "Aisselier • knuckle",
+        "Aisselier • far",
+    ]
+    # The curved rails, consoles and braces are separate pieces. Each
+    # must be joined to its neighbours, including the hidden far side.
+    for left, right in [
+        (0, 1),
+        (0, 2),
+        (1, 2),
+        (0, 3),
+        (0, 4),
+        (1, 3),
+        (2, 4),
+        (1, 5),
+        (2, 6),
+        (3, 5),
+        (4, 6),
+    ]:
+        if not surface(chair[left]).overlap(surface(chair[right])):
+            raise ValueError(f"Disconnected join between {chair[left]} and {chair[right]}")
+    for ob in scene.objects:
+        if ob.name.startswith(("Jupe", "Manche", "Poignet", "Étole", "Robe", "Main ")):
+            for timber in chair:
+                if surface(ob.name).overlap(surface(timber)):
+                    raise ValueError(f"{ob.name} intersects {timber}")
+        if ob.name.startswith("Jupe"):
+            # The skirt reaches the floor without being cut off by it.
+            hem = min(v.co.z for v in ob.data.vertices)
+            if not 0 <= hem < 0.001:
+                raise ValueError("The hem no longer meets the floor")
+            contact = sum(
+                1 for v in ob.data.vertices if abs(v.co.y) < 0.18 and abs(v.co.z - 0.494) < 0.001
+            )
+            if contact < 24:
+                raise ValueError("The skirt no longer rests on the seat")
     lower, upper, armrest = map(surface, ["Main gauche", "Main droite", "Accoudoir"])
-    if lower.overlap(upper) or lower.overlap(armrest) or upper.overlap(armrest):
-        raise ValueError("Interference between hands and armrest")
+    for ob in scene.objects:
+        if ob.name.startswith("Main "):
+            gap = min(armrest.find_nearest(v.co)[3] for v in ob.data.vertices)
+            if gap > 0.001:
+                raise ValueError(f"{ob.name} floats above the armrest")
+    if lower.overlap(upper):
+        raise ValueError("Interference between hands")
     if lower.overlap(surface("Manche • right")) or upper.overlap(surface("Manche • left")):
         raise ValueError("A hand breaks through the opposite sleeve")
 
@@ -675,12 +906,7 @@ def to_srgb(value):
 
 
 def glaze_skin(p, colour, strokes):
-    """Combine broad translucent washes in the same space as the sculpture.
-
-    Centre and falloff are measured along three axes of the sitter in mm.
-    The last three columns are signed changes to the underlying pigment.
-    No lens, image coordinates or viewing direction enter this calculation.
-    """
+    """Evaluate the pigment field in the artist's resting mesh coordinates."""
     correction = np.zeros_like(p)
     for stroke in strokes:
         center, sigma, shift = stroke.reshape(3, 3)
@@ -746,7 +972,7 @@ def pigment_regions():
     }
 
 
-def shade_study():
+def shade_study(skin_coords):
     """Bake short-range occlusion into the pigments with Blender's BVH."""
     if os.getenv("OUTRE_PREVIEW"):
         return
@@ -873,7 +1099,9 @@ def shade_study():
         colours = rgba.reshape(-1, 4)[:, :3]
         region = mesh.name.partition(" • ")[0]
         if region in regions:
-            colours[:] = glaze_skin(millimetres, colours, regions[region])
+            colours[:] = glaze_skin(
+                skin_coords.get(mesh.name, millimetres), colours, regions[region]
+            )
         if mesh.name.startswith("Main"):
             # Keep the fingers round while retaining their separate silhouettes.
             soft = normals.copy()

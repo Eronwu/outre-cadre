@@ -63,7 +63,7 @@ def sculpt_basis(v):
     # Bring the neutral model's parted lips into soft contact.
     a = abs(x)
     centre = 1467.03 - 0.0011 * a * a - 0.0000038 * a**4
-    half_gap = 1.01 * np.maximum(0, 1.0 - (a / 22.3) ** 2)
+    half_gap = 0.85 * np.maximum(0, 1.0 - (a / 22.3) ** 2)
     h = h - half_gap * np.tanh((h - centre) * 2.23) * lips
     h = h + lips * (0.55 * ease(0, 23, abs(x)) - 0.15)
     z -= 6.25 * lips * ease(23, 6, abs(x))
@@ -182,7 +182,13 @@ FIT = correction()
 def fit_face(v):
     p = sculpt_basis(v)
     p[:, :2] += kernel(v) @ FIT
-    return p
+    # Seat the lids, globe, lashes and iris in the same recess. Continue
+    # the lower orbit over the cheekbone instead of isolating the eye.
+    x, y, h = v.T
+    mass = ease(61, 111, -y) * ease(4, 25, abs(x)) * ease(60, 39, abs(x))
+    orbit = 2.05 * np.exp(-0.5 * ((h - 1534.4) / 10.1) ** 2)
+    u, w = project(p).T
+    return lift(u, w, p[:, 2] - mass * orbit)
 
 
 def flesh(v):
@@ -548,12 +554,171 @@ def face():
     p[:, 1] -= 0.53 * band * upper_edge * ease(30, 43, x)
     p[:, 1] += 0.17 * band * upper_edge * ease(37, 28, a)
     p[:, 2] += 0.21 * band * upper_edge * ease(31, 44, x)
+    # Refine the midsagittal curve in millimetres. Keep the view from
+    # Leonardo's easel registered while shaping the relief in both profiles.
+    u, w = project(p).T
+    height = 1045 - (p[:, 1] - 715.5) * 943 / 1431
+    pigments_mm = (p - [480, 715.5, 0]) * [1, -1, 1] * 943 / 1431 + [0, 1045, 0]
+    frontal = ease(71, 127, -y)
+
+    def gauss(value, centre, radius):
+        return np.exp(-0.5 * ((value - centre) / radius) ** 2)
+
+    # Round the forehead into a recessed nasal root. Taper the dorsum
+    # towards a short, articulated tip distinct from the alar wings.
+    bridge = curve(
+        [
+            [1217, 0],
+            [1222, -1.7],
+            [1226, -4.05],
+            [1231, -5.6],
+            [1236, -4.24],
+            [1239, -4.25],
+            [1244, -6.07],
+            [1254, -6.1],
+            [1271, -4.6],
+            [1282, -3.62],
+            [1289, -0.75],
+            [1297, 0.24],
+            [1306, 0.55],
+            [1332, 0.07],
+            [1351, 0],
+        ],
+        height,
+    )[:, 0]
+    nose = bridge * gauss(x, 0, 11.0) * ease(113, 136, -y)
+    nose -= 5.21 * gauss(a, 10.1, 4.1) * gauss(height, 1234, 10.9) * ease(109, 141, -y)
+    nose += 1.68 * gauss(a, 13.8, 3.4) * gauss(height, 1230.6, 3.5) * ease(109, 141, -y)
+    nose -= 1.92 * gauss(a, 6.5, 2.4) * gauss(height, 1225.1, 2.1) * ease(109, 141, -y)
+    # A short philtrum, the two gently rolled edges of the lips and a
+    # shallow labiomental fold. Both mouth corners recede into the cheek.
+    lips = curve(
+        [
+            [1160, 0],
+            [1174, -2.78],
+            [1182, -2.47],
+            [1186, -2.87],
+            [1194, -3.48],
+            [1198, -4.1],
+            [1201, -3.88],
+            [1204, -3.65],
+            [1206, -3.78],
+            [1209, -3.45],
+            [1212, -3.43],
+            [1216, -4.4],
+            [1220, -5.47],
+            [1224, -4.76],
+            [1229, 0],
+        ],
+        height,
+    )[:, 0]
+    lips *= ease(43, 13, a) * ease(92, 138, -y)
+    lips -= ease(108, 134, -y) * gauss(a, 24, 11.7) * gauss(height, 1207, 16) * 3.8
+    lips -= ease(96, 132, -y) * gauss(a, 12, 7.2) * gauss(height, 1204, 7) * 2.14
+    # Carry the cheek out to the temple, turn the lower jaw up to the ear.
+    jaw = frontal * (
+        2.3 * gauss(a, 40, 15) * gauss(h, 1513, 14) - 2.2 * gauss(a, 39, 13.5) * gauss(h, 1477, 19)
+    )
+    rise = ease(1401, 1429, h) * ease(1477, 1428, h) * ease(10, 51, a) * ease(36, 93, -y)
+    w -= 2.25 * rise
+    w -= 11.6 * ease(130, 89, -y) * ease(30, 75, -y) * gauss(h, 1427, 17)
+    w -= 1.3 * gauss(height, 1238, 8) * gauss(a, 13.9, 6.3) * ease(110, 132, -y)
+    nose += 0.95 * gauss(a, 0, 3.2) * gauss(height, 1228, 5) * ease(129, 148, -y)
+    nose -= 1.1 * gauss(a, 16.1, 2.2) * gauss(height, 1233, 5) * ease(100, 132, -y)
+    jaw -= 1.52 * gauss(x, 32, 18) * gauss(h, 1505, 14) * frontal
+    jaw -= 1.22 * gauss(a, 16, 9) * gauss(height, 1214, 7) * frontal
+    w -= 2.62 * gauss(height, 1232, 7) * gauss(x, 0, 9) * ease(129, 155, -y)
+    u -= 2.2 * ease(-23, -56, x) * gauss(h, 1442, 22) * ease(60, 92, -y)
+    u += 1.3 * ease(26, 53, x) * gauss(h, 1440, 22) * ease(60, 99, -y)
+    p = lift(u, w, p[:, 2] + (nose + lips + jaw) * 1.54)
+    fair = frontal * (
+        0.41 * gauss(height, 1238, 13) * gauss(a, 10, 10)
+        + 0.65 * gauss(height, 1209, 20) * gauss(a, 26, 13)
+    )
+    for _ in range(10):
+        mean = np.stack([np.bincount(row, weights=c[col], minlength=len(p)) / den for c in p.T], 1)
+        p += fair[:, None] * (mean - p)
+    # Blend from the painted landmarks to the full volume of the
+    # mandible, which turns away from the easel behind the chin.
+    side = 0.945 * x - 1.2
+    depth = (-y - 48) * 0.975 - 2.0
+    level = h - 257.0 + 5.2 * gauss(h, 1421, 18)
+    target = np.column_stack(
+        (
+            474.5 + 1.5175 * (side * 0.968 - depth * 0.25),
+            715.5 + 1.5175 * (1045.0 - level),
+            64 + 1.5175 * (depth * 0.968 + side * 0.25),
+        )
+    )
+    mask = ease(1506, 1450, h) * ease(1368, 1425, h) * ease(8, 37, a) * ease(5, 62, -y)
+    mask *= 1.0 - ease(1452, 1467, h) * ease(32, 20, a)
+    p += (target - p) * mask[:, None] * 0.89
+    softness = ease(1497, 1459, h) * ease(1356, 1403, h) * ease(9, 27, a) * ease(12, 87, -y)
+    softness *= 1 - 0.92 * gauss(h, 1466, 10) * ease(32, 21, a)
+    for _ in range(25):
+        mean = np.stack([np.bincount(row, weights=c[col], minlength=len(p)) / den for c in p.T], 1)
+        p += (mean - p) * softness[:, None] * 0.68
+    # Let the bridge turn into the tip, then roll back into the upper
+    # lip. Maintain separate alar wings and fill the hollow beside them.
+    u, w = project(p).T
+    level = 1045 - (p[:, 1] - 715.5) * 943 / 1431
+    ridge = curve(
+        [
+            [1210, 0.0],
+            [1216, -1.37],
+            [1220, -2.48],
+            [1223, -2.9],
+            [1227, -2.0],
+            [1230, -1.42],
+            [1234, -0.26],
+            [1237, -0.52],
+            [1241, -1.44],
+            [1249, -1.2],
+            [1259, -0.84],
+            [1271, -1.47],
+            [1282, -0.59],
+            [1292, 0.25],
+            [1308, 0.0],
+        ],
+        level,
+    )[:, 0]
+    relief = ridge * gauss(x, 0, 8.8) * ease(107, 135, -y)
+    relief += 1.75 * gauss(a, 10, 5) * gauss(level, 1224, 4.1)
+    relief += 1.9 * gauss(a, 16, 8) * gauss(level, 1218, 9.2)
+    relief -= 1.38 * gauss(a, 12, 6) * gauss(level, 1234, 5)
+    # Recede from lower lip to chin. Reconnect the soft mass under
+    # the cheek to the side plane of the mandible.
+    relief -= 1.28 * gauss(a, 0, 11) * gauss(level, 1204, 4.2)
+    relief -= 2.41 * gauss(a, 0, 19) * gauss(level, 1183, 11)
+    relief += 1.6 * gauss(a, 28, 12) * gauss(level, 1207, 16)
+    relief -= 1.6 * gauss(x, 34, 12) * gauss(level, 1240, 12)
+    relief += 0.72 * gauss(a, 7, 6) * gauss(level, 1209, 3.2)
+    relief -= 1.05 * gauss(x, 0, 10) * gauss(level, 1215, 3.8)
+    # Soften the change in plane at the jaw angle under the cheekbone.
+    u += np.sign(x) * 3.12 * gauss(a, 43, 14) * gauss(level, 1201, 18) * ease(40, 84, -y)
+    w -= 1.86 * gauss(level, 1174, 14) * ease(9, 36, a) * ease(25, 82, -y)
+    p = lift(u, w, p[:, 2] + relief * frontal * (1431 / 943))
+    blend = ease(1500, 1477, h) * ease(1421, 1447, h) * ease(10, 35, a) * ease(34, 90, -y)
+    for _ in range(16):
+        mean = np.stack([np.bincount(row, weights=c[col], minlength=len(p)) / den for c in p.T], 1)
+        p += (mean - p) * blend[:, None] * 0.52
+    # The neutral cage pinches closed behind each eye. Smooth its inner
+    # return only. The eyelids and visible part of the cornea stay fixed.
+    socket = (
+        ease(114, 108, -y)
+        * ease(94, 104, -y)
+        * ease(13, 5, abs(a - 32))
+        * ease(12, 5, abs(h - 1534.5))
+    )
+    for _ in range(36):
+        mean = np.stack([np.bincount(row, weights=c[col], minlength=len(p)) / den for c in p.T], 1)
+        p += (mean - p) * socket[:, None] * 0.77
     obj = part("Visage • head and neck", p, f, "Carnation", flesh(v))
     for sign in [-1, 1]:
         eyes(sign)
-    sphere, fs = globe((0, -132.5, 1466.4), (26.7, 6.3, 5.7), 48, 28)
+    sphere, fs = globe((0, -123.5, 1466.4), (25.7, 5.3, 4.7), 48, 28)
     part("Lèvres • inner shadow", fit_face(sphere), fs, "Carnation", [109, 61, 29])
-    return obj, (p, f)
+    return obj, (p, f), pigments_mm
 
 
 def hair(head):
@@ -864,7 +1029,10 @@ def ringlets(surface, angles, skull):
     fibre = []
 
     def lock(path, width, reference, seed, highlight, flat=0.6, comb=False):
-        a = np.linspace(0, 2 * np.pi, 6 if comb else 9, endpoint=False)[None, :]
+        # Keep each centreline intact. Thin flyaways need a smaller
+        # cross section than the curls framing the face.
+        sides = 4 if comb or width < 2.7 else 7
+        a = np.linspace(0, 2 * np.pi, sides, endpoint=False)[None, :]
         t = np.linspace(0, 1, len(path))[:, None]
         tang = unit(np.gradient(path, axis=0))
         side = unit(np.cross(tang, reference))

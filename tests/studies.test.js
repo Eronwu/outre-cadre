@@ -1,7 +1,7 @@
 import test from 'node:test'
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { Matrix4, PerspectiveCamera, Vector3 } from 'three'
 import { content, languages } from '../src/content.js'
 import { chair, painter, portraitFov } from '../src/sitter.js'
 import { inspection } from '../src/orbit.js'
@@ -273,6 +273,36 @@ test('inspection can circle the sitter at both zoom limits without moving the pl
     }
   }
   assert.deepEqual(painter, initial)
+})
+
+test('the full-length orbit frames the hem and the whole chair in landscape and portrait', () => {
+  const parts = doc.meshes.flatMap((mesh) =>
+    mesh.primitives.map((p) => ({ name: mesh.name, vertices: stream(p.attributes.POSITION) })),
+  )
+  const model = new Matrix4().makeTranslation(chair.x, terrace.level, chair.z)
+  const projection = new Matrix4()
+  const point = new Vector3()
+  for (const aspect of [390 / 844, 1.6]) {
+    const camera = new PerspectiveCamera(50, aspect, 0.028, 540)
+    for (const pitch of [-0.165, 0, 0.5, 1.06]) {
+      const orbit = inspection({ closeUp: true })
+      orbit.dolly(-1)
+      orbit.turn(0, pitch)
+      for (let degrees = 0; degrees < 360; degrees += 30) {
+        orbit.frame(camera)
+        projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(model)
+        for (const { name, vertices } of parts) {
+          let extent = 0
+          for (let i = 0; i < vertices.length; i += 3) {
+            point.fromArray(vertices, i).applyMatrix4(projection)
+            extent = Math.max(extent, Math.abs(point.x), Math.abs(point.y), Math.abs(point.z))
+          }
+          assert(extent <= 1, `${name} clipped at ${degrees}°, pitch ${pitch}, aspect ${aspect}`)
+        }
+        orbit.turn(Math.PI / 6, 0)
+      }
+    }
+  }
 })
 
 test('all three languages cover the same screens, commands, labels, notes and sources', () => {

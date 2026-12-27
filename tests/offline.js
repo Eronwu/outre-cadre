@@ -23,8 +23,20 @@ try {
   const scene = (id) =>
     page.waitForSelector('body[data-scene=' + id + ']', { state: 'attached', timeout: 15000 })
   await scene('gallery')
+  const playing = () =>
+    page.waitForSelector('#music[aria-pressed=true]:not([aria-busy])', {
+      state: 'attached',
+      timeout: 6000,
+    })
+  await page.locator('#music').click()
+  await playing()
+  await page.keyboard.press('t')
+  await page.keyboard.press('t')
+  await playing()
+  await page.keyboard.press('t')
   await page.locator('#enter').click()
   await scene('valley')
+  await playing()
   assert.equal(await page.locator('#title').innerText(), 'Painter’s view')
   await page.locator('#language').selectOption('zh')
   assert.equal(await page.locator('#title').innerText(), '画家视角')
@@ -43,6 +55,9 @@ try {
   await page.locator('#title').filter({ hasText: 'Vue du peintre' }).waitFor()
   await page.locator('#exit').click()
   await scene('gallery')
+  await playing()
+  await page.keyboard.press('m')
+  assert.equal(await page.locator('#music').getAttribute('aria-pressed'), 'false')
   assert.deepEqual(errors, [])
   console.log('PASS · offline file:// entry, transition and return')
 } finally {

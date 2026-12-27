@@ -1,4 +1,5 @@
 import { asset } from './assets.js'
+import { decodeBasin } from './basin.js'
 import * as T from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh'
@@ -27,10 +28,12 @@ async function mountainBasin(scene, m) {
   }
   const [meta, bytes] = await Promise.all([
     checked('/world/ridges.json').then((r) => r.json()),
-    checked('/world/ridges.bin').then((r) => r.arrayBuffer()),
+    checked(import.meta.env.PROD ? '/world/ridges-v1.bin' : '/world/ridges.bin').then((r) =>
+      r.arrayBuffer(),
+    ),
   ])
   const { rows: h, columns: w, unitsPerMeter } = meta
-  const xyz = new Int16Array(bytes)
+  const xyz = import.meta.env.PROD ? await decodeBasin(bytes, w, h) : new Int16Array(bytes)
   if (xyz.length !== w * h * 3) throw new Error('山谷网格不完整')
   const g = new T.PlaneGeometry(1, 1, w, h + 1)
   const pos = g.attributes.position,

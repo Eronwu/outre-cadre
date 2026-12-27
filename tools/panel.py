@@ -23,14 +23,21 @@ from studio import (
     shade_study,
     tint,
     unit,
-    verify_hands,
+    verify_fit,
 )
 
 TAU = 2 * np.pi
 
 
-def swept(path, a, radius, thickness, reference=(0, 0, 1), follow=False):
+def swept(path, a, radius, thickness, reference=(0, 0, 1), follow=False, span=None):
     direction = unit(np.gradient(path, axis=0))
+    if span:
+        # The sleeve cannot follow every bend of a forearm of smaller
+        # radius. Average the tangent over one band of cloth, using arc
+        # length so a dense cuff cannot bias the angle at the elbow.
+        arc = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+        weights = np.exp(-0.5 * ((arc[:, None] - arc[None, :]) / span) ** 2)
+        direction = unit(weights @ np.gradient(path, axis=0))
     one = unit(np.cross(direction, reference))
     if follow:
         # Parallel transport the axes past the elbow to the wrist. An
@@ -245,13 +252,13 @@ def shawl(panels):
         [0.79, 323, 999, 316, 453, 1111, 326],
         [0.87, 251, 1001, 255, 355, 1190, 285],
         [0.95, 217, 1022, 146, 289, 1163, 198],
-        [1.0, 232, 1030, 58, 274, 1086, 115],
+        [1.0, 232, 1030, 58, 278, 1151, 115],
     ]
     t = np.linspace(0, 1, 112)[:, None]
     section = curve(guides, t[:, 0], False)
     edge1 = section[:, :3]
     edge2 = section[:, 3:]
-    a = np.arange(127)[None, :] * TAU / 127
+    a = np.arange(128)[None, :] * TAU / 128
     q = 0.5 - 0.5 * np.cos(a)
     centre = edge1[:, None, :] + (edge2 - edge1)[:, None, :] * q[..., None]
     centre, normal = settle(centre, t, panels)
@@ -265,7 +272,9 @@ def shawl(panels):
     pleats = (
         3.35 * np.sin(wave) + 1.6 * np.sin(wave * 2.17) + 1.4 * np.sin(q * 61 + 3 * np.cos(11 * t))
     )
-    inset = 2.2 * np.cos(a * 4 + 2 * t) + 2.5 * np.sin(t * 21 + q * 8)
+    # Both faces follow the same pleat. Only their thickness changes sign
+    # as the cross section wraps around each selvage.
+    inset = 2.2 * np.cos(a * 4) * np.cos(2 * t) + 2.5 * np.sin(t * 21 + q * 8)
     dist = 3.2 * np.sin(a) + 0.38 * pleats + 0.65 * inset
     cloth = centre + normal * dist[..., None]
     cloth[..., 1] += 7.4 * ease(0.33, 0.415, t) * ease(0.53, 0.423, t) * ease(0.85, 0.26, q)
@@ -281,6 +290,12 @@ def shawl(panels):
         0.605, 0.663, t
     ) * ease(0.808, 0.708, t)
     cloth[..., 2] -= tuck * ease(0.709, 0.025, q)
+    cloth[..., 2] += 19 * ease(0.01, 0.063, t) * ease(0.237, 0.105, t)
+    cloth[..., 2] -= 22 * ease(0.597, 0.69, t) * ease(0.889, 0.799, t)
+    # Round the return across the wrist before the two layers converge.
+    tension = (0.72 * ease(0.688, 0.732, t) * ease(0.82, 0.766, t) * ease(0.71, 0.95, q))[..., None]
+    for _ in range(6):
+        cloth += tension * (0.5 * (np.roll(cloth, 1, 0) + np.roll(cloth, -1, 0)) - cloth)
     border = (0.046 + 0.98 * ease(0.38, 0.44, t) * ease(0.749, 0.458, t)) * ease(0.759, 0.232, q)
     ripple = (
         0.51
@@ -302,12 +317,20 @@ def shawl(panels):
         np.array([14, 14, 5])
         * (np.exp(-(((t - 0.63) / 0.111) ** 2)) * ease(0.48, 0.02, q))[..., None]
     )
-    part("Étole • folded mantle", *rings(cloth), "Damas", colour.reshape(-1, 3))
+    # Join matching points across the hem. A fan spanning the whole
+    # undulating cut can cross the folds.
+    vertices, faces = rings(cloth, cap=False)
+    width = cloth.shape[1]
+    for start in (0, len(vertices) - width):
+        for i in range(width // 2):
+            strip = [start + j % width for j in (i, i + 1, -i - 1, -i)]
+            faces.append(list(dict.fromkeys(strip)))
+    part("Étole • folded mantle", vertices, faces, "Damas", colour.reshape(-1, 3))
 
 
 def skirt():
     a = np.arange(136)[None, :] * TAU / 136
-    t = np.linspace(0, 1, 65)[:, None]
+    t = np.linspace(0, 1, 101)[:, None]
     yy, rx, near, far, amp = curve(
         [
             [0, 1080, 192, 236, -164, 2],
@@ -317,17 +340,25 @@ def skirt():
             [0.185, 1211, 397, 405, -241, 11],
             [0.231, 1248, 409, 516, -242, 14],
             [0.27, 1300, 423, 711, -241, 17],
-            [0.322, 1388, 423, 795, -229, 20],
-            [0.39, 1475, 411, 807, -207, 24],
-            [0.436, 1542, 402, 818, -142, 26],
-            [0.538, 1654, 391, 834, 125, 27],
-            [0.74, 1957, 387, 869, 127, 32],
-            [0.92, 2203, 431, 902, 92, 46],
-            [1, 2280, 456, 918, 81, 51],
+            [0.322, 1388, 414, 795, -238, 22],
+            [0.355, 1467, 410, 806, -230, 24],
+            [0.382, 1510, 407, 810, -212, 26],
+            [0.40, 1536, 406, 813, -161, 27],
+            [0.422, 1550, 405, 816, -76, 27],
+            [0.438, 1551.7, 404, 818, 60, 28],
+            [0.456, 1551.86, 403, 820, 211, 28],
+            [0.478, 1552.1, 402, 823, 336, 28],
+            [0.504, 1561, 401, 828, 362, 28],
+            [0.54, 1614, 400, 837, 365, 28],
+            [0.617, 1714, 400, 854, 327, 30],
+            [0.74, 1957, 401, 869, 253, 32],
+            [0.92, 2203, 430, 902, 201, 43],
+            [1, 2301, 462, 918, 174, 51],
         ],
         t,
     ).transpose(2, 0, 1)
-    # Broader knees, then deep alternating knife pleats at the hem.
+    # The folds spread over the knees, compress on the seat, then fall
+    # vertically from the front moulding. Allow for the armrest at right.
     flow = 18 * a + 0.76 * np.sin(a * 4 + 2.4 * t) + 0.95 * np.cos(t * 4.4 + a * 2)
     flutes = (
         0.77 * np.sin(flow)
@@ -335,15 +366,66 @@ def skirt():
         + 0.21 * np.cos(a * 8)
         - 0.14 * np.cos(4 * flow)
     )
-    flare = amp * flutes
-    x = 478 + (rx + flare) * np.sin(a) - 23 * ease(0.04, 0.29, t) * ease(0.41, 0.29, t)
-    d = 0.5 * (near - far)
-    z = 0.5 * (near + far) + (d + flare) * np.cos(a)
+    contact = ease(0.36, 0.43, t) * ease(0.603, 0.54, t) * ease(0.1, -0.6, np.cos(a))
+    flare = amp * flutes * (1 - 0.79 * contact)
+    centre = 0.5 * (near + far)
+    sweep = curve(
+        [
+            [0, 0],
+            [0.28, 242],
+            [0.35, 310],
+            [0.40, 368],
+            [0.49, 476],
+            [0.526, 502],
+            [0.62, 522],
+            [0.93, 588],
+            [1, 616],
+        ],
+        t,
+    )[:, :, 0]
+    centre += (sweep - centre) * ease(0.255, 0.325, t)
+    z = centre + (np.where(np.cos(a) > 0, near - centre, centre - far) + flare) * np.cos(a)
     z += 31 * ease(0.023, 0.25, t) * np.cos(5 * a + 1) * ease(0, 0.95, np.cos(a))
-    y = yy + ease(0.06, 0.24, t) * ease(0.72, 0.28, t) * (49 * np.sin(a) ** 2 + 13 * np.cos(a * 5))
-    y += ease(0.80, 1, t) * 8 * np.cos(7 * a)
-    colour = tint([38, 30, 29], (0.87 + 0.24 * flutes).ravel())
-    part("Jupe • gathered silk", *rings(np.stack((x, y, z), -1)), "Velours", colour)
+    x = 478 + (rx + flare) * np.sin(a) - 11 * ease(0.04, 0.23, t) * ease(0.41, 0.29, t)
+    side = ease(190, 350, x - 478) * ease(392, 231, z) * ease(0.03, 0.20, t)
+    x -= (65 + 20 * ease(248, 69, z)) * side
+    x += (
+        (94 + 14 * ease(240, 90, z))
+        * ease(188, 342, 478 - x)
+        * ease(448, 261, z)
+        * ease(0.05, 0.216, t)
+    )
+    front = curve(
+        [
+            [0, 1080],
+            [0.27, 1300],
+            [0.322, 1388],
+            [0.40, 1492],
+            [0.48, 1571],
+            [0.54, 1640],
+            [0.62, 1732],
+            [0.74, 1957],
+            [1, 2301],
+        ],
+        t,
+    )[:, :, 0]
+    y = yy + (front - yy) * ease(289, 496, z) * ease(0.29, 0.36, t)
+    y += ease(0.06, 0.24, t) * ease(0.355, 0.246, t) * (49 * np.sin(a) ** 2 + 13 * np.cos(a * 5))
+    y += ease(0.8, 1, t) * 3 * (np.cos(7 * a) - 1)
+    # Fair the folds around the front edge without moving the seat's contact patch.
+    grid = np.stack((x, y, z), -1)
+    right = ease(290, 375, abs(x - 478))
+    edge = ease(0.328, 0.424, t) * ease(0.628, 0.509, t)
+    factor = (right * edge * 0.71)[..., None]
+    for _ in range(19):
+        smooth = sum(np.roll(grid, j, axis=axis) for axis in [0, 1] for j in [-1, 1]) * 0.25
+        grid += factor * (smooth - grid)
+    # Rest on the seat, then turn down around its rounded front edge.
+    _, h, depth = grid.transpose(2, 0, 1)
+    seat = 1551.25 + 0.007 * np.maximum(depth - 333, 0) ** 2
+    h -= ease(0.31, 0.377, t) * ease(0.62, 0.51, t) * np.logaddexp(0, (h - seat) * 2) / 2
+    colour = tint([38, 30, 29], (0.94 + 0.26 * flutes).ravel())
+    part("Jupe • gathered silk", *rings(grid), "Velours", colour)
 
 
 def rail():
@@ -357,48 +439,86 @@ def rail():
             [0.032, 291, 1179, 452],
             [0.29, 505, 1191, 461],
             [0.545, 738, 1202, 445],
-            [0.605, 795, 1214, 415],
-            [0.688, 829, 1223, 317],
-            [0.82, 847, 1216, 104],
-            [0.93, 825, 1195, -104],
-            [1, 808, 1178, -272],
+            [0.605, 811, 1214, 408],
+            [0.688, 867, 1223, 318],
+            [0.82, 881, 1216, 111],
+            [0.93, 872, 1195, -102],
+            [1, 861, 1178, -281],
         ],
         t[:, 0],
         False,
     )
     rx = (41 + 2 * np.cos(4 * phi)) * (0.38 + 0.62 * ease(0, 0.047, t))
     ry = (21 + 2 * np.cos(4 * phi)) * (0.50 + 0.5 * ease(0, 0.038, t))
-    pts[:, 1] -= 1.73
+    pts[:, 1] -= 3.55
     rim = swept(pts, phi, rx, ry, (0, 1, 0))
     grain = np.sin(6 * phi + 2 * np.sin(7 * t) + np.cos(16 * t) * 0.3)
-    colour = tint([81, 43, 23], (0.88 + 0.09 * grain + 0.11 * np.cos(18 * phi)).ravel())
+    colour = tint([99, 54, 30], (0.9 + 0.09 * grain + 0.11 * np.cos(18 * phi)).ravel())
     part("Accoudoir • walnut armrest", *rings(rim), "Noyer", colour)
-    for base in (pts[34], pts[45]):
-        core = np.array(
-            [
-                base,
-                base + [4, 15, 0],
-                base + [12, 61, -8],
-                base + [12, 216, -81],
-                [801, 1563, base[2] - 138],
-            ]
-        )
-        center = curve(np.column_stack((np.arange(len(core)), core)), np.linspace(0, 4, 24))
-        r = curve(
-            [
-                [0, 22],
-                [0.63, 37],
-                [1.18, 25],
-                [1.67, 20],
-                [2.02, 27],
-                [2.65, 17],
-                [3.58, 19],
-                [4, 31],
-            ],
-            np.linspace(0, 4, 24),
-        )
-        post = swept(center, phi, r, r)
-        part("Console • walnut support", *rings(post), "Noyer", [76, 39, 23])
+    # One console and a swept bracket share the load at the front.
+    core = np.array(
+        [pts[45], [884, 1255, 220], [885, 1341, 211], [884, 1488, 185], [875, 1556, 182]]
+    )
+    center = curve(np.column_stack((np.arange(len(core)), core)), np.linspace(0, 4, 30))
+    r = curve(
+        [
+            [0, 20],
+            [0.61, 35],
+            [1, 31],
+            [1.15, 33],
+            [1.34, 22],
+            [2.02, 18],
+            [2.65, 24],
+            [3, 31],
+            [3.18, 31],
+            [3.42, 22],
+            [3.78, 33],
+            [4, 33],
+        ],
+        np.linspace(0, 4, 30),
+    )
+    post = swept(center, phi, r, r)
+    part("Console • walnut support", *rings(post), "Noyer", [107, 55, 30])
+    arc = curve(
+        [
+            [0, 888, 1438, 192],
+            [1, 882, 1350, 238],
+            [2, 867, 1285, 315],
+            [3, 826, 1241, 398],
+            [4, 762, 1210, 434],
+        ],
+        np.linspace(0, 4, 31),
+    )
+    brace = swept(arc, phi, 14, 20, (1, 0, 0), True)
+    part("Aisselier • knuckle", *rings(brace), "Noyer", [107, 55, 30])
+    # The lower, open side curves beneath the far sleeve and into the
+    # opposite stile. The hands remain free at the front of the rail.
+    other = curve(
+        [
+            [0, 99, 1178, -281],
+            [1, 72, 1182, -118],
+            [2, 58, 1187, 90],
+            [3, 61, 1189, 237],
+            [4, 100, 1184, 355],
+            [5, 190, 1177, 428],
+            [6, 286, 1177, 447],
+        ],
+        np.linspace(0, 6, 65),
+        False,
+    )
+    arm = swept(other, phi, 34 + 1.7 * np.cos(4 * phi), 19 + 1.7 * np.cos(4 * phi), (0, 1, 0))
+    part("Traverse • left return", *rings(arm), "Noyer", [100, 55, 30])
+    center[:, 0] = 960 - center[:, 0]
+    center[:, 1] -= 38 * ease(1485, 1248, center[:, 1])
+    part("Console • far side", *rings(swept(center, phi, r, r)), "Noyer", [107, 55, 30])
+    arc[:, 0] = 960 - arc[:, 0]
+    arc[:, 1] -= 30 * ease(1439, 1207, arc[:, 1])
+    part(
+        "Aisselier • far side",
+        *rings(swept(arc, phi, 14, 20, (1, 0, 0), True)),
+        "Noyer",
+        [107, 55, 30],
+    )
 
 
 def sleeves():
@@ -468,13 +588,24 @@ def sleeves():
             0, 0.12, t
         )
         points = swept(
-            line, a, section[:, 3:4] + variation, section[:, 4:] + variation, (1, 0, 0), follow=True
+            line,
+            a,
+            section[:, 3:4] + variation,
+            section[:, 4:] + variation,
+            (1, 0, 0),
+            follow=True,
+            span=60,
         )
         if not side:
             # A slight compression at the far cuff leaves space for the knuckles.
             x, y, _ = points.transpose(2, 0, 1)
             points[..., 0] += 9.5 * ease(0.834, 0.967, t)
             points[..., 1] -= 4.8 * ease(1031, 1081, y) * ease(235, 285, x)
+        else:
+            # The brocade compresses where the wrist meets the wooden rail.
+            x, y, z = points.transpose(2, 0, 1)
+            upper = 1161.6 + 0.043 * (x - 365)
+            y -= ease(320, 424, z) * ease(769, 650, x) * np.logaddexp(0, (y - upper) / 5) * 5
         shiny = (
             0.61
             + 0.29 * np.sin(turns)
@@ -564,7 +695,7 @@ def sleeves():
 
 
 def assemble():
-    model, head = face()
+    model, head, pigments_mm = face()
     hair(head)
     dress = bodice()
     skirt()
@@ -573,8 +704,8 @@ def assemble():
     hands()
     seat()
     rail()
-    verify_hands()
-    shade_study()
+    verify_fit()
+    shade_study({model.data.name: pigments_mm})
     export("joconde-3d")
     save(
         "La-Joconde",

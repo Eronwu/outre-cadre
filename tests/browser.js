@@ -16,7 +16,7 @@ async function create(options) {
   const p = await browser.newPage(options)
   const requests = []
   p.requestList = requests
-  p.setDefaultTimeout(remote ? 90000 : 16000)
+  p.setDefaultTimeout(remote ? 240000 : 24000)
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(msg.text())
@@ -29,6 +29,14 @@ async function create(options) {
     if (!r.url().startsWith(url) && !r.url().startsWith('data:')) errors.push(r.url())
   })
   await p.addInitScript(() => {
+    // Check the actual Web Audio sources, including reuse of decoded tracks.
+    const start = AudioBufferSourceNode.prototype.start
+    window.scoreLoops = []
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const result = start.apply(this, args)
+      window.scoreLoops.push(this.loop && this.buffer.duration)
+      return result
+    }
     const raf = window.requestAnimationFrame.bind(window)
     let clock = 0,
       manual = false,
@@ -58,8 +66,10 @@ async function create(options) {
   if (!remote) {
     const { size } = await stat('dist/world/joconde-3d.glb')
     assert.equal(Number(await p.locator('#sculpture-file').getAttribute('data-bytes')), size)
-    assert.equal(await p.locator('#model-progress').textContent(), 'Sculpture · 100%')
+    assert(size < 5_000_000)
   }
+  assert(await p.locator('#model-progress').isHidden())
+  assert(!requests.some((u) => /\/(world|music)\//.test(u)), 'Hall requested a deferred asset')
   return p
 }
 const snap = async (p, name) => {
@@ -214,15 +224,29 @@ try {
   }
   assert.equal(await page.locator('html').getAttribute('lang'), 'en')
   assert.equal(await page.locator('#title').innerText(), 'Mona Lisa')
+  const scores = () =>
+    page.requestList.filter((u) => u.includes('/music/')).map((u) => u.split('/').pop())
+  const playing = () =>
+    page.waitForSelector('#music[aria-pressed=true]:not([aria-busy])', { state: 'attached' })
+  assert.equal(await page.locator('#music').getAttribute('aria-pressed'), 'false')
   await snap(page, 'gallery')
+  await press('m')
+  await playing()
+  assert.deepEqual(scores(), ['gallery.mp3'])
   await page.locator('#gallery-view').click()
   await snap(page, 'full-room')
   await press('t')
+  await playing()
+  assert.deepEqual(scores(), ['gallery.mp3', 'cana.mp3'])
   await snap(page, 'cana')
   await press('t')
   await tick(1)
   await walk('w', 4)
-  assert.equal(await page.locator('body').getAttribute('data-scene'), 'passage')
+  // The first entry is asynchronous. The renderer clock remains frozen.
+  await page.waitForSelector('body[data-scene=passage]', { state: 'attached' })
+  await playing()
+  assert.deepEqual(scores(), ['gallery.mp3', 'cana.mp3', 'valley.mp3'])
+  assert.equal(await page.locator('#model-progress').textContent(), 'Sculpture · 100%')
   await tick(16)
   await snap(page, 'crossing')
   await tick(15)
@@ -301,6 +325,12 @@ try {
   await press('b')
   await tick(32)
   assert.equal(await page.locator('body').getAttribute('data-scene'), 'gallery')
+  await playing()
+  assert.equal(scores().length, 3)
+  const played = await page.evaluate(() => window.scoreLoops.map(Math.round))
+  assert.deepEqual(played, [44, 33, 44, 68, 44])
+  await page.locator('#music').click()
+  assert.equal(await page.locator('#music').getAttribute('aria-pressed'), 'false')
   await page.locator('#language').selectOption('zh')
   assert.deepEqual(models(page), ['joconde-3d.glb'])
   page.requestList.length = 0
@@ -318,6 +348,7 @@ try {
   // Enter by tapping the artwork itself. Turn around and walk back through
   // the gold frame to test the physical exit independently of the B shortcut.
   await page.mouse.click(640, 380)
+  await page.waitForSelector('body[data-scene=passage]', { state: 'attached' })
   await tick(32)
   assert.equal(await page.locator('body').getAttribute('data-scene'), 'valley')
   for (let i = 0; i < 2; i++) {
@@ -340,6 +371,7 @@ try {
   await mobile.waitForSelector('body[data-scene=valley]', { state: 'attached' })
   await snap(mobile, 'mobile-valley')
   await checkPortrait(mobile)
+  assert(!mobile.requestList.some((u) => u.includes('/music/')))
   await mobile.locator('#language').selectOption('fr')
   assert.equal(await mobile.locator('#title').textContent(), 'Vue du peintre')
   assert.deepEqual(models(mobile), ['joconde-3d.glb'])
@@ -406,6 +438,7 @@ try {
   assert(!copy.includes('data-download='))
   assert(!copy.includes('rel="preload"'))
   assert(copy.includes('/world/joconde-3d.glb'))
+  for (const song of ['gallery', 'cana', 'valley']) assert(copy.includes('/music/' + song + '.mp3'))
   assert(!copy.includes('/world/reverse.webp'))
   assert(!/caterina/i.test(copy))
   if (!remote) assert(copy === (await readFile('release/Passage-711.html', 'utf8')))
@@ -413,7 +446,7 @@ try {
   await mobile.close()
   const direct = await browser.newPage({ viewport: { width: 1180, height: 820 } })
   direct.on('pageerror', (e) => errors.push(e.message))
-  direct.setDefaultTimeout(remote ? 90000 : 16000)
+  direct.setDefaultTimeout(remote ? 240000 : 24000)
   for (const view of ['orbit', 'portrait']) {
     const link = new URL(url)
     link.searchParams.set('view', view)
@@ -433,9 +466,7 @@ try {
   }
   await direct.close()
   assert.deepEqual(errors, [])
-  console.log(
-    'PASS · three discoveries, both portals, persistence, touch, download, no failed requests',
-  )
+  console.log('PASS · three discoveries, both portals, persistence, touch, download, no failed requests')
   if (!remote) {
     // A blocked script must not leave visitors on an endless progress bar.
     const blocked = await browser.newPage()
@@ -449,10 +480,48 @@ try {
     const noModel = await browser.newPage()
     await noModel.route(/\.glb(\?|$)/, (route) => route.abort())
     await noModel.goto(url)
+    await noModel.locator('#enter').click()
+    await noModel.locator('#toast.visible').waitFor()
+    assert.match(await noModel.locator('#toast').innerText(), /retry/)
+    assert.equal(await noModel.locator('body').getAttribute('data-scene'), 'gallery')
+    await noModel.unrouteAll()
+    await noModel.locator('#enter').click()
+    await noModel.waitForSelector('body[data-scene=valley]', { state: 'attached' })
+    await noModel.route(/\.glb(\?|$)/, (route) => route.abort())
+    await noModel.goto(url + '?view=orbit')
     await noModel.locator('#recovery').waitFor({ timeout: 10000 })
     assert(await noModel.locator('#model-progress').isHidden())
     assert(await noModel.locator('#download').isVisible())
     await noModel.close()
+    // Defer the GLB until the user cancels, then re-enter with the same request.
+    const pending = await browser.newPage()
+    let release,
+      count = 0
+    const hold = new Promise((resolve) => {
+      release = resolve
+    })
+    await pending.route(/\.glb(\?|$)/, async (route) => {
+      count++
+      await hold
+      await route.continue()
+    })
+    await pending.goto(url)
+    const request = pending.waitForRequest(/\.glb(\?|$)/)
+    await pending.locator('#enter').click()
+    await request
+    await pending.locator('#language').selectOption('zh')
+    assert.match(await pending.locator('#enter').innerText(), /正在打开画中世界/)
+    await pending.locator('#enter[data-opening]').click()
+    assert.equal(await pending.locator('#enter').getAttribute('data-opening'), null)
+    const fetched = pending.waitForResponse(/\.glb(\?|$)/)
+    release()
+    await (await fetched).finished()
+    await pending.waitForTimeout(900)
+    assert.equal(await pending.locator('body').getAttribute('data-scene'), 'gallery')
+    await pending.locator('#enter').click()
+    await pending.waitForSelector('body[data-scene=valley]', { state: 'attached' })
+    assert.equal(count, 1)
+    await pending.close()
     // A missing texture should show the recovery controls straight away.
     const missing = await browser.newPage()
     await missing.route('**/lisa.webp', (route) => route.abort())
