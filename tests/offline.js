@@ -80,6 +80,7 @@ try {
   await page.mouse.click(500, 355)
   assert(await page.locator('#panel').isHidden())
   await page.locator('#inspect').click()
+  assert(await page.locator('#panel').isVisible())
   assert.equal(await page.locator('#panel-title').innerText(), '远山为何泛蓝？')
   assert.deepEqual(errors, [])
   console.log('PASS · offline file:// entry, transition, return, bridge, water and notes')

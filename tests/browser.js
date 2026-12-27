@@ -457,7 +457,7 @@ try {
   if (!remote) assert(copy === (await readFile('release/Passage-711.html', 'utf8')))
   await mobile.locator('#close-panel').tap()
   await mobile.close()
-  const direct = await browser.newPage({ viewport: { width: 1180, height: 820 } })
+  const direct = await browser.newPage({ viewport: { width: 1180, height: 820 }, hasTouch: true })
   direct.on('pageerror', (e) => errors.push(e.message))
   direct.setDefaultTimeout(remote ? 240000 : 24000)
   for (const view of ['orbit', 'portrait']) {
@@ -510,8 +510,19 @@ try {
       await direct.waitForTimeout(360)
       assert(!(await shot()).equals(still), 'Water did not resume')
       await direct.mouse.click(776, 617)
+      assert(await direct.locator('#panel').isVisible())
       assert.equal(await direct.locator('#panel-title').innerText(), '远山为何泛蓝？')
       await direct.locator('#close-panel').click()
+      // On a wide touchscreen the compass sits below the note. The tap
+      // that opens it must not also close it via the backdrop.
+      await direct.setViewportSize({ width: 1280, height: 800 })
+      await direct.touchscreen.tap(555, 422)
+      assert(await direct.locator('#panel').isHidden())
+      await direct.touchscreen.tap(825, 663)
+      await direct.locator('#panel-title').filter({ hasText: '远山为何泛蓝？' }).waitFor()
+      await direct.touchscreen.tap(1210, 337)
+      assert(await direct.locator('#panel').isHidden())
+      await direct.setViewportSize({ width: 1180, height: 820 })
     }
     if (view === 'grove') {
       await direct.locator('#help').click()

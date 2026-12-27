@@ -417,7 +417,9 @@ async function start() {
     const [a, b] = fingers.values()
     return Math.max(1, a.distanceTo(b))
   }
+  let tapped = false
   canvas.onpointerdown = (e) => {
+    tapped = false
     if (transition || e.button !== 0) return
     if (orbit) {
       if (fingers.size >= 2) return
@@ -454,9 +456,14 @@ async function start() {
   }
   canvas.onpointerup = (e) => {
     if (fingers.delete(e.pointerId) || drag?.id !== e.pointerId) return
-    const tap = drag.dist < 6
+    tapped = drag.dist < 6
     drag = null
-    if (!tap) return
+  }
+  // Touch generates a click after pointerup. Opening a note on pointerup
+  // would send that same click to the new dialog or its backdrop.
+  canvas.onclick = (e) => {
+    if (!tapped || transition || notes.panel.open) return
+    tapped = false
     const ray = new T.Raycaster()
     ray.setFromCamera(
       new T.Vector2((2 * e.clientX) / innerWidth - 1, 1 - (2 * e.clientY) / innerHeight),
