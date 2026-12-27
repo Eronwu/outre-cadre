@@ -16,6 +16,20 @@ export const stops = [
   { x: 15.5, z: -9 },
 ]
 
+// Ordinary, walkable starting positions for a close look at each object.
+export function studyPose(view, narrow) {
+  const index = ['easel', 'bridge', 'grove'].indexOf(view)
+  if (index < 0) return null
+  const [dx, dz, yaw, pitch] = [
+    [narrow ? 0.18 : 0.68, 1.48, narrow ? 0.12 : 0.35, -0.245],
+    [narrow ? 0 : -0.36, -0.13, 0.035, narrow ? -0.465 : -0.29],
+    [0.34, 0.8, 0.41, -0.56],
+  ][index]
+  const x = stops[index].x + dx,
+    z = stops[index].z + dz
+  return { x, z, yaw, pitch, y: ground(x, z) + 1.62 }
+}
+
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 export function smooth(a, b, v) {
   const t = clamp((v - a) / (b - a), 0, 1)
@@ -62,6 +76,20 @@ export function land(x, z) {
     (1 - edge) * 13 * smooth(35, 62, Math.hypot(x - 3, z - 3))
   )
 }
+// The sloping sides meet the water at different offsets on each bank.
+// Find the first dry point to within a couple of centimetres.
+export function waterline(z, side) {
+  const center = riverX(z)
+  let lo = 3.4,
+    hi = 6.5
+  for (let i = 0; i < 8; i++) {
+    const d = (lo + hi) / 2
+    if (land(center + side * d, z) < 0) lo = d
+    else hi = d
+  }
+  return center + side * hi
+}
+
 export function ground(x, z) {
   if (onBridge(x, z)) return bridgeY(x)
   if (onDeck(x, z)) return terrace.level

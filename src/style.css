@@ -700,6 +700,18 @@ progress::-webkit-progress-value {
 .commands span {
   text-align: right;
 }
+#scenery {
+  cursor: pointer;
+  font: inherit;
+  color: var(--gold);
+  background: #18212b;
+  border: 1px solid #dec8a553;
+  border-radius: 8px;
+  padding: 8px;
+}
+#panel #water-hint {
+  margin-top: 0;
+}
 #loading {
   z-index: 20;
 }

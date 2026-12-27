@@ -9,7 +9,7 @@ import { landscape } from './landscape.js'
 import { passage } from './passage.js'
 import { localize, t as copy } from './locale.js'
 import { journal } from './journal.js'
-import { clamp, smooth, ground, inValley, inRoom, stops, lisa, terrace } from './space.js'
+import { clamp, smooth, ground, inValley, inRoom, stops, lisa, terrace, studyPose } from './space.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#view')
@@ -67,6 +67,7 @@ async function start() {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   const camera = new T.PerspectiveCamera(51, 1, 0.028, 540)
+  camera.layers.enable(1) // Flights are omitted from distant, cached water reflections.
   camera.rotation.order = 'YXZ'
   const other = camera.clone()
   const renderWorld = studioLens(renderer, new T.Vector3(chair.x, terrace.level, chair.z))
@@ -101,7 +102,8 @@ async function start() {
   window.addEventListener('resize', resize)
   const params = new URLSearchParams(location.search)
   const startView = params.get('view')
-  const direct = startView === 'portrait' || startView === 'orbit'
+  const study = studyPose(startView, camera.aspect < 0.86)
+  const direct = startView === 'portrait' || startView === 'orbit' || !!study
   const soundtrack = music($('#music'), toast)
   let lookingAtFeast = false,
     turnTimer
@@ -165,7 +167,7 @@ async function start() {
     const attempt = batch(
       async (m) => {
         const [valley, passageEffect, sitter] = await Promise.all([
-          landscape(m, returnFrame.texture),
+          landscape(m, returnFrame.texture, startView === 'bridge' ? 3 : undefined),
           passage(renderer, renderWorld),
           loadFigure(m, (event) => {
             if (preparation === attempt) modelProgress(event)
@@ -455,15 +457,16 @@ async function start() {
     const tap = drag.dist < 6
     drag = null
     if (!tap) return
-    if (inside) {
-      if (near >= 0) notes.story(near)
-      return
-    }
     const ray = new T.Raycaster()
     ray.setFromCamera(
       new T.Vector2((2 * e.clientX) / innerWidth - 1, 1 - (2 * e.clientY) / innerHeight),
       camera,
     )
+    if (inside) {
+      if (stand && world.splash(ray.ray)) return
+      if (near >= 0) notes.story(near)
+      return
+    }
     const hit = ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 0, 1), -0.16), new T.Vector3())
     if (
       hit &&
@@ -626,7 +629,7 @@ async function start() {
         const y = ground(s.x, s.z) + [2.1, 1.85, 1.6][i]
         v.set(s.x, y, s.z).project(camera)
         const el = markers[i]
-        el.hidden = v.z >= 1 || v.z < 0 || Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.85 || d < 1.4
+        el.hidden = v.z >= 1 || v.z < 0 || Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.72 || d < 1.7
         el.classList.toggle('read', notes.read.has(i))
         if (!el.hidden) el.style.cssText = 'left:' + (v.x + 1) * 50 + '%;top:' + (1 - v.y) * 50 + '%'
       })
@@ -716,7 +719,14 @@ async function start() {
   if (direct) {
     soundtrack.visit('terrace')
     arrive(true)
-    if (startView === 'orbit') {
+    if (study) {
+      pose = study
+      stand = true
+      rise = 1
+      resize()
+      setView(camera, pose)
+      labels()
+    } else if (startView === 'orbit') {
       orbit = inspection({ closeUp: true })
       const degrees = Number(params.get('angle'))
       if (Number.isFinite(degrees)) orbit.turn(T.MathUtils.degToRad(degrees % 360), 0)
@@ -730,13 +740,25 @@ async function start() {
     pause()
     labels()
   })
-  let last = performance.now()
+  // Time belongs to the visible scene. Loading, hidden tabs and reading a
+  // note must not skip the beginning of a flight or advance a fading ripple.
+  let last = performance.now(),
+    valleyTime = 0,
+    hallTime = 0
+  document.addEventListener('visibilitychange', () => {
+    last = performance.now()
+  })
   function frame(ms) {
-    const dt = Math.min(0.085, (ms - last) / 1000)
+    const dt = clamp((ms - last) / 1000, 0, 0.085)
     last = ms
     if (document.hidden) return
-    if (inside || transition) world.tick(ms / 1000)
-    if (!inside || transition) hall.tick(ms / 1000)
+    const motion = notes.animated()
+    const elapsed = motion && !notes.panel.open ? dt : 0
+    if (inside || transition) {
+      if (inside) valleyTime += elapsed
+      world.tick(valleyTime, pose, motion)
+    }
+    if (!inside || transition) hall.tick((hallTime += elapsed))
     if (transition) crossing(dt)
     else {
       if (!notes.panel.open) move(dt)

@@ -10,6 +10,20 @@ const link = (url, label) =>
   '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + ' ↗</a>'
 
 export function journal(pause) {
+  const preference = 'outrecadre:scenery'
+  const system = matchMedia('(prefers-reduced-motion: reduce)')
+  const settings = ['auto', 'on', 'off']
+  let choice = 'auto'
+  try {
+    const value = localStorage.getItem(preference)
+    if (settings.includes(value)) choice = value
+  } catch {}
+  const animated = () => (choice === 'auto' ? !system.matches : choice === 'on')
+  function refreshHint() {
+    const hint = $('#water-hint')
+    if (hint) hint.hidden = !animated()
+  }
+  system.addEventListener('change', refreshHint)
   const read = new Set()
   try {
     for (const i of JSON.parse(localStorage.getItem(storageKey) || '[]')) {
@@ -88,7 +102,15 @@ export function journal(pause) {
       t.guide,
       '<p>' +
         t.description +
-        '</p><small>' +
+        '</p><label class="commands">' +
+        t.scenery +
+        '<select id="scenery">' +
+        settings
+          .map((value, i) => '<option value="' + value + '">' + t.settings[i] + '</option>')
+          .join('') +
+        '</select></label><small id="water-hint">' +
+        t.water +
+        '</small><small>' +
         t.interpretation +
         '</small>' +
         mapping +
@@ -101,6 +123,16 @@ export function journal(pause) {
         download +
         '</small>',
     )
+    const select = $('#scenery')
+    select.value = choice
+    refreshHint()
+    select.onchange = () => {
+      choice = select.value
+      refreshHint()
+      try {
+        localStorage.setItem(preference, choice)
+      } catch {}
+    }
   }
   $('#journal').onclick = list
   $('#help').onclick = help
@@ -110,5 +142,5 @@ export function journal(pause) {
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
       panel.close()
   }
-  return { list, story, read, help, panel }
+  return { list, story, read, help, panel, animated }
 }

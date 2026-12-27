@@ -1,12 +1,15 @@
 import { asset } from './assets.js'
 import { decodeBasin } from './basin.js'
 import * as T from 'three'
-import { Reflector } from 'three/addons/objects/Reflector.js'
+import { river } from './river.js'
+import { swallows } from './swallows.js'
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh'
-import { builder, dots, shadowMap, canvasTexture } from './build.js'
+import { builder, dots, shadowMap } from './build.js'
+import { studies, support } from './studies.js'
+import { meadow } from './breeze.js'
 import {
   bridgeY,
-  riverX,
+  waterline,
   land,
   ground,
   pathDistance,
@@ -96,77 +99,12 @@ function terrain(scene, m) {
   soil.raycast = acceleratedRaycast
   const down = new T.Raycaster(new T.Vector3(), new T.Vector3(0, -1, 0))
   down.firstHitOnly = true
-  return (x, z) => {
+  const height = (x, z) => {
     if (onBridge(x, z) || onDeck(x, z)) return ground(x, z)
     down.ray.origin.set(x, 30, z)
     return down.intersectObject(soil, false)[0]?.point.y ?? land(x, z)
   }
-}
-
-function river(scene) {
-  const shader = {
-    uniforms: { ...Reflector.ReflectorShader.uniforms, time: { value: 0 } },
-    vertexShader: `
-    varying vec3 wp;
-    varying vec4 mirrorUv;
-    uniform mat4 textureMatrix;
-    void main(){
-      mirrorUv=textureMatrix*vec4(position,1.);
-      wp=(modelMatrix*vec4(position,1.)).xyz;
-      gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
-    }`,
-    fragmentShader: `
-    varying vec3 wp;
-    uniform float time;
-    uniform sampler2D tDiffuse;
-    varying vec4 mirrorUv;
-    float hash(vec2 p){return fract(sin(dot(mod(p,300.),vec2(127.1,311.7)))*43758.5453);}
-    float wave(vec2 p){
-      vec2 i=floor(p),f=fract(p);
-      f=f*f*(3.-2.*f);
-      return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),
-                 mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
-    }
-    void main(){
-      vec3 view=normalize(cameraPosition-wp);
-      vec2 st=wp.xz*vec2(2.,13.);
-      float n=wave(st+vec2(time*.3,-time*1.8));
-      float n2=wave(st*.36+vec2(-time*.23,time*.63));
-      float rip=n*.46+n2*.54;
-      float light=pow(1.-max(view.y,0.),3.);
-      vec3 c=mix(vec3(.034,.115,.102),vec3(.43,.51,.37),light*.85+rip*.26);
-      vec2 reflected=mirrorUv.xy/mirrorUv.w + vec2(n-.5,n2-.5)*vec2(.012,.043);
-      vec3 reflection=texture2D(tDiffuse,reflected).rgb;
-      c=mix(c,reflection*vec3(.83,.92,.87),.36+.33*light);
-      c+=vec3(.98,.76,.4)*smoothstep(.73,.95,rip)*.55;
-      c*=.48+.52*smoothstep(1.24,2.1,abs(wp.z+.13));
-      c=mix(c,vec3(.48,.51,.35),smoothstep(19.,55.,distance(cameraPosition,wp))*.63);
-      gl_FragColor=vec4(c,1.);
-      #include <colorspace_fragment>
-    }`,
-  }
-  const mesh = new Reflector(new T.PlaneGeometry(87, 88), {
-    shader,
-    textureWidth: 480,
-    textureHeight: 320,
-    multisample: 0,
-    clipBias: 0.001,
-  })
-  mesh.rotation.x = -Math.PI / 2
-  // WebGL2 doesn't guarantee float render targets on all phones.
-  mesh.getRenderTarget().texture.type = T.UnsignedByteType
-  const update = mesh.onBeforeRender
-  let lastView = null
-  mesh.onBeforeRender = function (renderer, scene, cam) {
-    const state = cam.matrixWorld.elements.join(',') + cam.projectionMatrix.elements.join(',')
-    if (state === lastView) return
-    update.call(this, renderer, scene, cam)
-    lastView = state
-  }
-  scene.add(mesh)
-  return (t) => {
-    mesh.material.uniforms.time.value = t
-  }
+  return { height, soil }
 }
 
 function masonry(scene, m, returnView) {
@@ -174,12 +112,11 @@ function masonry(scene, m, returnView) {
   const { box, cyl, add } = b
   const stone = m.paint(0xdabb91, 'stone_wall_02')
   const blocks = m.paint(0xfde1ad, 'stone_tiles')
-  const cap = m.paint(0xbe9b70),
+  const cap = support(m.paint(0xb19573), false),
     base = m.paint(0x8f7352),
     bronze = m.paint(0x5f3d22)
-  const cream = m.paint(0xffe0ab),
-    gold = m.paint(0xeebc5c, null, { metalness: 0.16 })
-  const timber = m.paint(0x74411b)
+  const gold = m.paint(0xeebc5c, null, { metalness: 0.16 })
+  const timber = support(m.paint(0x814524), true)
   // Three openings are cut into a continuous stone profile, with radial voussoirs.
   const face = new T.Shape()
   face.moveTo(-3, -1)
@@ -279,96 +216,17 @@ function masonry(scene, m, returnView) {
   for (const s of [-1, 1])
     box(timber, first.x + s * 0.23, 6.25, first.z, 0.065, 1.82, 0.073, 0, 0, 0.18 * s)
   box(timber, first.x, 6.21, first.z + 0.08, 1.04, 0.07, 0.22)
-  box(cream, first.x, 6.66, first.z + 0.08, 0.86, 0.87, 0.05)
-  add(
-    new T.PlaneGeometry(0.8, 0.81),
-    m.flat(0xffffff, { map: m.texture('/world/valley.webp') }),
-    first.x,
-    6.66,
-    first.z + 0.112,
-  )
-  cyl(bronze, 5, 3.03, -1.36, 0.14, 0.16, 0.21)
-  cyl(gold, 5, 3.15, -1.36, 0.24, 0.24, 0.05, 48)
-  const compass = canvasTexture(512, 512, (ctx) => {
-    ctx.translate(256, 256)
-    ctx.fillStyle = '#946332'
-    ctx.fillRect(-256, -256, 512, 512)
-    ctx.strokeStyle = '#efd092'
-    for (const r of [167, 179, 210, 241, 247]) {
-      ctx.beginPath()
-      ctx.arc(0, 0, r, 0, 2 * Math.PI)
-      ctx.lineWidth = 3
-      ctx.stroke()
-    }
-    for (let i = 0; i < 64; i++) {
-      ctx.rotate(Math.PI / 32)
-      ctx.beginPath()
-      ctx.moveTo(0, 183)
-      ctx.lineTo(0, i % 4 ? 194 : 209)
-      ctx.lineWidth = 2
-      ctx.stroke()
-      if (i % 4 === 0) {
-        ctx.beginPath()
-        ctx.moveTo(0, 0)
-        ctx.lineTo(-23, -44)
-        ctx.lineTo(0, i % 8 ? -111 : -162)
-        ctx.lineTo(23, -44)
-        ctx.fillStyle = '#ead397'
-        ctx.fill()
-        ctx.lineTo(0, 0)
-        ctx.lineTo(0, i % 8 ? -111 : -162)
-        ctx.fillStyle = '#472a17'
-        ctx.fill()
-      }
-    }
-  })
-  add(
-    new T.CircleGeometry(0.236, 48),
-    m.flat(0xffffff, { map: compass }),
-    5,
-    3.177,
-    -1.36,
-    0,
-    -Math.PI / 2,
-  )
+  box(timber, first.x, 6.66, first.z + 0.08, 0.86, 0.87, 0.05)
   const { x, z } = stops[2],
     y = ground(x, z)
   cyl(stone, x, y + 0.5, z, 0.28, 0.4, 1)
-  cyl(cap, x, y + 1, z, 0.64, 0.59, 0.12, 40)
+  cyl(cap, x, y + 1, z, 0.64, 0.59, 0.12, 64)
+  add(new T.TorusGeometry(0.613, 0.009, 8, 64), cap, x, y + 1.06, z, 0, Math.PI / 2)
   cyl(base, x, y + 0.92, z, 0.56, 0.48, 0.05, 32)
   cyl(cap, x, y + 0.86, z, 0.4, 0.33, 0.08, 32)
-  const folds = canvasTexture(512, 320, (ctx) => {
-    ctx.fillStyle = '#ebcd94'
-    ctx.fillRect(0, 0, 512, 320)
-    ctx.strokeStyle = '#926739'
-    ctx.lineWidth = 3
-    ctx.beginPath()
-    ctx.moveTo(0, 320)
-    ctx.lineTo(256, 130)
-    ctx.lineTo(512, 320)
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.moveTo(0, 0)
-    ctx.lineTo(256, 170)
-    ctx.lineTo(512, 0)
-    ctx.fillStyle = '#f6dea9'
-    ctx.fill()
-    ctx.stroke()
-  })
-  add(
-    new T.PlaneGeometry(0.52, 0.32),
-    m.flat(0xffffff, { map: folds }),
-    x,
-    y + 1.102,
-    z,
-    0.21,
-    -Math.PI / 2,
-  )
-  box(cream, x, y + 1.08, z, 0.52, 0.04, 0.32, 0, 0.21)
-  cyl(m.paint(0x8d1e0c), x, y + 1.113, z, 0.056, 0.06, 0.034)
-  cyl(m.paint(0xb83712), x, y + 1.13, z, 0.043, 0.045, 0.007)
-  add(new T.TorusGeometry(0.042, 0.003, 6, 24), gold, x, y + 1.135, z, 0, Math.PI / 2)
+  const tick = studies(scene, m, b, gold, bronze)
   b.finish()
+  return tick
 }
 
 function plants(scene, m) {
@@ -442,73 +300,58 @@ function plants(scene, m) {
     tree(...spec)
   b.finish()
 
-  // Low foreground blades and sunlit seed heads in instanced clumps.
-  const positions = [],
-    colors = []
-  for (let i = 0; i < 14500; i++) {
-    const x = rand() * 54 - 24,
-      z = rand() * 45 - 21
-    if (land(x, z) < 0.22 || onDeck(x, z) || pathDistance(x, z) < 1.18 + rand() * 0.6 || onBridge(x, z))
-      continue
-    const tall = rand() * 0.18 + 0.045
-    const tint = rand(),
-      col = new T.Color().setHSL(0.105 + rand() * 0.08, 0.32 + tint * 0.21, 0.053 + tint * 0.11)
-    for (let j = 0; j < 4; j++) {
-      const a = x + rand() * 0.29,
-        b = z + rand() * 0.29,
-        y = land(a, b) - 0.04
-      const w = 0.006 + rand() * 0.008,
-        l = tall * (0.6 + rand() * 0.6)
-      positions.push(
-        a - w,
-        y,
-        b - 0.012,
-        a + w,
-        y,
-        b + 0.012,
-        a + (rand() - 0.54) * 0.27,
-        y + l,
-        b + (rand() - 0.5) * 0.14,
-      )
-      for (const k of [0.43, 0.51, 1.36]) colors.push(k * col.r, k * col.g, k * col.b)
+  // Keep the stones by the reeds, in little shelves breaking the water.
+  const pebble = new T.IcosahedronGeometry(1, 1)
+  const p = pebble.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i)
+    const k = 1 + 0.13 * Math.sin(3 * x + 4 * z + 1.6 * y)
+    p.setXYZ(i, x * k, Math.min(0.77, y) * k, z * k)
+  }
+  pebble.computeVertexNormals()
+  const rocks = new T.InstancedMesh(pebble, m.paint(0xe4d8c3, 'stone_wall_02'), 650)
+  const o = new T.Object3D()
+  const color = new T.Color()
+  rocks.count = 0
+  for (let i = 0; i < 130; i++) {
+    const center = rand() * 62 - 31,
+      side = rand() < 0.5 ? -1 : 1
+    if (Math.abs(center) < 2.2) continue
+    const radius = 0.11 + 0.39 * rand() ** 2
+    for (let j = 0; j < 5; j++) {
+      const z = center + (rand() - 0.5) * radius * 5
+      const x = waterline(z, side) + side * radius * (rand() - 0.37)
+      const y = land(x, z)
+      const s = radius * (j === 0 ? 1 : 0.18 + 0.45 * rand())
+      if (y < -0.42 * s || y > 0.56) continue
+      o.position.set(x, y - s * 0.14, z)
+      o.scale.set(s * 1.17, s * (0.46 + 0.36 * rand()), s * 1.52)
+      o.rotation.set(rand() * 0.34, rand() * Math.PI, rand() * 0.42)
+      o.updateMatrix()
+      rocks.setMatrixAt(rocks.count, o.matrix)
+      rocks.setColorAt(rocks.count++, color.setScalar(0.53 + 0.87 * rand()))
     }
   }
-  const blades = new T.BufferGeometry()
-  blades.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-  blades.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  const clump = new T.Mesh(blades, m.flat(0xffffff, { side: T.DoubleSide, vertexColors: true }))
-  scene.add(clump)
-
-  const rocks = new T.InstancedMesh(
-    new T.IcosahedronGeometry(1, 1),
-    m.paint(0x9d927e, 'stone_wall_02', { flatShading: true }),
-    650,
-  )
-  const o = new T.Object3D()
-  for (let i = 0; i < 650; i++) {
-    const z = rand() * 65 - 32,
-      x = riverX(z) + (rand() < 0.5 ? -1 : 1) * (5 + 0.5 * Math.sin(z * 0.48) + rand() * 0.83)
-    const s = 0.07 + rand() ** 2 * 0.39
-    o.position.set(x, land(x, z), z)
-    o.scale.set(s * 1.14, s * 0.74, s * 0.83)
-    o.rotation.set(rand(), rand(), rand())
-    o.updateMatrix()
-    rocks.setMatrixAt(i, o.matrix)
-  }
-  rocks.receiveShadow = true
+  rocks.castShadow = rocks.receiveShadow = true
   scene.add(rocks)
-  return trunks
+  return { trunks, rocks }
 }
 
-export async function landscape(m, returnView) {
+export async function landscape(m, returnView, firstDip) {
   const scene = new T.Scene()
   scene.background = new T.Color(0xc0b883)
   scene.fog = new T.FogExp2(0xbdbd99, 0.017)
   const pending = mountainBasin(scene, m)
-  const height = terrain(scene, m),
-    water = river(scene)
-  masonry(scene, m, returnView)
-  const trunks = plants(scene, m)
+  const { height, soil } = terrain(scene, m)
+  const stone = new T.Group()
+  scene.add(stone)
+  const props = masonry(stone, m, returnView)
+  const { trunks, rocks } = plants(scene, m)
+  const water = river(scene, [soil, stone, rocks])
+  const flight = swallows(scene, water.ripple, firstDip)
+  const grass = meadow(scene, m)
   scene.add(new T.HemisphereLight(0xfff1d8, 0xb69e72, 2.05))
   const sun = new T.DirectionalLight(0xffe2af, 2.0)
   sun.position.set(-31, 28, -6)
@@ -522,12 +365,20 @@ export async function landscape(m, returnView) {
   scene.add(sun)
   const pollen = dots(scene, [-1, 4, 7], 1600, 0.062, [40, 10, 40], 0xffd379, seeded(987))
   await pending
+  let previous, animated
   return {
     scene,
     height,
     trunks,
-    tick(t) {
-      water(t)
+    splash: water.splash,
+    tick(t, viewer, motion) {
+      if (t === previous && motion === animated) return
+      previous = t
+      animated = motion
+      props(t, viewer)
+      grass(t)
+      water.tick(t, motion)
+      flight(t, motion)
       pollen(t)
     },
   }

@@ -158,7 +158,8 @@
         const recovery = document.querySelector('#recovery')
         const file = document.body.dataset.download
         const key = 'outrecadre:language'
-        if (['orbit', 'portrait'].includes(new URLSearchParams(location.search).get('view'))) {
+        const view = new URLSearchParams(location.search).get('view')
+        if (['orbit', 'portrait', 'easel', 'bridge', 'grove'].includes(view)) {
           const sculpture = document.querySelector('#sculpture-file')
           if (sculpture) sculpture.rel = 'preload'
         }

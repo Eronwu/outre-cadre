@@ -44,6 +44,8 @@ Reproductions from Wikimedia Commons have been resized and converted to WebP. Th
 
 The valley and trees were made with built-in ImageGen. The [prompt record](PROMPTS.md) gives the input references.
 
+The [bridge sketch, compass rose and wax seal](../src/studies.js) were drawn and modelled for this game. The sketch depicts the three arches of the playable bridge. These props are fictional. The [swallows](../src/swallows.js), [grasses and reeds](../src/breeze.js) and [ripples](../src/river.js) use original geometry and procedural animation.
+
 ## Music
 
 Four original instrumental pieces were created with OpenAI Sound for this chapter. Each develops through contrasting sections. The edits balance their levels, shape their entrances and endings and use 32 kHz mono MP3 for delivery. The music is a contemporary interpretation of each setting.

@@ -413,6 +413,11 @@ try {
   await mobile.locator('#help').tap()
   assert.equal(await mobile.locator('#panel-title').innerText(), 'Guide de visite')
   assert.equal(await mobile.locator('#motion').count(), 0)
+  assert.equal(await mobile.locator('#scenery').inputValue(), 'auto')
+  await mobile.locator('#scenery').selectOption('off')
+  assert(await mobile.locator('#water-hint').isHidden())
+  await mobile.locator('#scenery').selectOption('on')
+  assert(await mobile.locator('#water-hint').isVisible())
   await mobile.locator('#close-panel').tap()
   await mobile.locator('#language').selectOption('en')
   await mobile.locator('#explore').tap()
@@ -471,6 +476,51 @@ try {
     await checkPortrait(direct)
     await direct.locator('#exit').click()
     await direct.waitForSelector('body[data-scene=gallery]', { state: 'attached' })
+  }
+  // The study links start on foot. Freeze the scene with the operating
+  // system setting, then override it and check the rendered pixels.
+  await direct.emulateMedia({ reducedMotion: 'reduce' })
+  for (const [view, label] of [
+    ['easel', '画架'],
+    ['bridge', '石桥'],
+    ['grove', '柏树林'],
+  ]) {
+    const link = new URL(url)
+    link.searchParams.set('lang', 'zh')
+    link.searchParams.set('view', view)
+    await direct.goto(link.href)
+    await direct.waitForSelector('body[data-scene=valley]', { state: 'attached' })
+    await direct.waitForSelector('#loading', { state: 'hidden' })
+    assert((await direct.locator('#inspect span').innerText()).includes(label))
+    if (view === 'bridge') {
+      const shot = () => direct.screenshot({ clip: { x: 440, y: 344, width: 316, height: 170 } })
+      const still = await shot()
+      await direct.waitForTimeout(220)
+      assert((await shot()).equals(still), 'Reduced motion did not still the water')
+      await direct.locator('#help').click()
+      assert(await direct.locator('#water-hint').isHidden())
+      await direct.emulateMedia({ reducedMotion: 'no-preference' })
+      await direct.locator('#water-hint').waitFor({ state: 'visible' })
+      await direct.emulateMedia({ reducedMotion: 'reduce' })
+      await direct.locator('#water-hint').waitFor({ state: 'hidden' })
+      await direct.locator('#scenery').selectOption('on')
+      await direct.locator('#close-panel').click()
+      await direct.mouse.click(570, 424)
+      assert(await direct.locator('#panel').isHidden(), 'Water tap opened the journal')
+      await direct.waitForTimeout(360)
+      assert(!(await shot()).equals(still), 'Water did not resume')
+      await direct.mouse.click(776, 617)
+      assert.equal(await direct.locator('#panel-title').innerText(), '远山为何泛蓝？')
+      await direct.locator('#close-panel').click()
+    }
+    if (view === 'grove') {
+      await direct.locator('#help').click()
+      assert.equal(await direct.locator('#scenery').inputValue(), 'on')
+      await direct.locator('#close-panel').click()
+    }
+    await snap(direct, 'study-' + view)
+    await direct.locator('#painter').click()
+    await direct.locator('#title').filter({ hasText: '画家视角' }).waitFor()
   }
   await direct.close()
   assert.deepEqual(errors, [])

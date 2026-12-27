@@ -102,28 +102,41 @@ export function dots(scene, center, count, size, range, color, rand) {
   const data = new Float32Array(count * 3)
   for (let i = 0; i < data.length; i++) data[i] = (rand() - 0.5) * range[i % 3]
   geometry.setAttribute('position', new T.BufferAttribute(data, 3))
-  const m = new T.PointsMaterial({
-    color,
-    size,
+  // Each mote follows its own eddy through the light. Work in scene units
+  // and fade nearby particles before they can cover the painting or lens.
+  const time = { value: 0 }
+  const m = new T.ShaderMaterial({
+    uniforms: { time, tint: { value: new T.Color(color) }, size: { value: size } },
     transparent: true,
-    opacity: 0.52,
     depthWrite: false,
     blending: T.AdditiveBlending,
-    map: canvasTexture(32, 32, (ctx) => {
-      const grad = ctx.createRadialGradient(16, 16, 0, 16, 16, 16)
-      grad.addColorStop(0, '#fff')
-      grad.addColorStop(0.2, '#fffb')
-      grad.addColorStop(1, '#fff0')
-      ctx.fillStyle = grad
-      ctx.fillRect(0, 0, 32, 32)
-    }),
+    vertexShader: `
+      uniform float time, size;
+      varying float glow;
+      void main(){
+        float seed=dot(position,vec3(19.4,32.1,17.5));
+        float d=time*(.26+.23*fract(seed));
+        vec3 shift=vec3(sin(seed+d)+.52*sin(.73*time-.9*position.x),
+                        .66*cos(seed-d*1.4),.42*sin(1.3*seed+d));
+        vec4 eye=modelViewMatrix*vec4(position+shift*(size*8.),1.);
+        gl_Position=projectionMatrix*eye;
+        float span=size*430./max(.05,-eye.z);
+        gl_PointSize=clamp(span*(.92+.26*sin(seed)),1.2,8.);
+        glow=(.29+.15*cos(2.*d+seed))*smoothstep(.4,1.6,span)*(1.-smoothstep(5.,10.,span));
+      }`,
+    fragmentShader: `
+      uniform vec3 tint;
+      varying float glow;
+      void main(){
+        float r=length(gl_PointCoord-.5);
+        gl_FragColor=vec4(tint,glow*(1.-smoothstep(0.,.5,r)));
+        #include <colorspace_fragment>
+      }`,
   })
   const points = new T.Points(geometry, m)
   points.position.set(...center)
   scene.add(points)
   return (t) => {
-    points.rotation.y = 0.12 * Math.cos(t * 0.17)
-    points.position.y = center[1] + 0.17 * Math.sin(t * 0.6)
-    points.position.x = center[0] + 0.14 * Math.cos(t * 0.4)
+    time.value = t
   }
 }

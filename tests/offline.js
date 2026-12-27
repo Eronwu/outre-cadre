@@ -27,7 +27,8 @@ try {
   page.on('request', (r) => {
     if (/^https?:/.test(r.url())) errors.push(r.url())
   })
-  await page.goto(pathToFileURL(process.env.PASSAGE_HTML || 'release/Passage-711.html').href)
+  const file = pathToFileURL(process.env.PASSAGE_HTML || 'release/Passage-711.html').href
+  await page.goto(file)
   const scene = (id) =>
     page.waitForSelector('body[data-scene=' + id + ']', { state: 'attached', timeout: 15000 })
   await scene('gallery')
@@ -70,8 +71,18 @@ try {
   await playing()
   await page.keyboard.press('m')
   assert.equal(await page.locator('#music').getAttribute('aria-pressed'), 'false')
+  await page.goto(file + '?lang=zh&view=bridge')
+  await scene('valley')
+  await page.waitForSelector('#loading', { state: 'hidden' })
+  await page.locator('#help').click()
+  await page.locator('#scenery').selectOption('on')
+  await page.locator('#close-panel').click()
+  await page.mouse.click(500, 355)
+  assert(await page.locator('#panel').isHidden())
+  await page.locator('#inspect').click()
+  assert.equal(await page.locator('#panel-title').innerText(), '远山为何泛蓝？')
   assert.deepEqual(errors, [])
-  console.log('PASS · offline file:// entry, transition and return')
+  console.log('PASS · offline file:// entry, transition, return, bridge, water and notes')
 } finally {
   await browser.close()
 }
