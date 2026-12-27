@@ -412,11 +412,20 @@ try {
   assert.equal(await mobile.locator('#version').count(), 0)
   await mobile.locator('#help').tap()
   assert.equal(await mobile.locator('#panel-title').innerText(), 'Guide de visite')
-  assert.equal(await mobile.locator('#motion').count(), 0)
+  assert.equal(await mobile.locator('#motion').inputValue(), 'auto')
+  assert.equal(
+    await mobile
+      .locator('#motion')
+      .locator('..')
+      .evaluate((el) => el.firstChild.textContent),
+    'Mouvements de la Joconde',
+  )
+  await mobile.locator('#motion').selectOption('off')
   assert.equal(await mobile.locator('#scenery').inputValue(), 'auto')
   await mobile.locator('#scenery').selectOption('off')
   assert(await mobile.locator('#water-hint').isHidden())
   await mobile.locator('#scenery').selectOption('on')
+  assert.equal(await mobile.locator('#motion').inputValue(), 'off')
   assert(await mobile.locator('#water-hint').isVisible())
   await mobile.locator('#close-panel').tap()
   await mobile.locator('#language').selectOption('en')
@@ -470,8 +479,33 @@ try {
     assert.equal(await direct.locator('#title').innerText(), view === 'orbit' ? '环绕查看' : '画家视角')
     if (view === 'orbit') {
       await snap(direct, 'direct-zh')
+      // The face fills this crop. Keep the scenery still throughout,
+      // including when the visitor explicitly enables just the sitter.
+      const face = () => direct.screenshot({ clip: { x: 397, y: 288, width: 304, height: 226 } })
+      await direct.emulateMedia({ reducedMotion: 'reduce' })
+      await direct.waitForTimeout(150)
+      const rest = await face()
+      await direct.waitForTimeout(1090)
+      assert((await face()).equals(rest), 'System reduced motion did not hold the painted pose')
+      await direct.locator('#help').click()
+      await direct.locator('#motion').selectOption('on')
+      assert.equal(await direct.locator('#scenery').inputValue(), 'auto')
+      await direct.locator('#close-panel').click()
+      await direct.waitForTimeout(3320)
+      assert(!(await face()).equals(rest), 'The sitter did not move')
+      await direct.locator('#help').click()
+      await direct.locator('#motion').selectOption('off')
+      await direct.locator('#close-panel').click()
+      await direct.emulateMedia({ reducedMotion: 'no-preference' })
+      await direct.waitForTimeout(1230)
+      assert((await face()).equals(rest), 'Turning off motion did not restore the portrait')
       await direct.locator('#painter').click()
       await direct.waitForSelector('body.orbiting', { state: 'detached' })
+    } else {
+      await direct.locator('#help').click()
+      assert.equal(await direct.locator('#motion').inputValue(), 'off')
+      await direct.locator('#motion').selectOption('auto')
+      await direct.locator('#close-panel').click()
     }
     await checkPortrait(direct)
     await direct.locator('#exit').click()

@@ -700,7 +700,7 @@ progress::-webkit-progress-value {
 .commands span {
   text-align: right;
 }
-#scenery {
+.commands select {
   cursor: pointer;
   font: inherit;
   color: var(--gold);

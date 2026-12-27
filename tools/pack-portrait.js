@@ -19,6 +19,16 @@ assert.equal(doc.buffers.length, 1)
 assert.equal(doc.accessors.length, new Set(doc.accessors.map((a) => a.bufferView)).size)
 assert.equal(doc.accessors.length, doc.bufferViews.length)
 const indices = new Set(doc.meshes.flatMap((mesh) => mesh.primitives.map((p) => p.indices)))
+// A shape key is a displacement for each original vertex. Carry it
+// through exactly the same permutation as its base position.
+function attributes(p) {
+  const streams = Object.entries(p.attributes)
+  for (const target of p.targets ?? []) {
+    assert.deepEqual(Object.keys(target), ['POSITION'])
+    streams.push(['DELTA', target.POSITION])
+  }
+  return streams
+}
 function stream(id) {
   const a = doc.accessors[id]
   const view = doc.bufferViews[a.bufferView]
@@ -69,7 +79,7 @@ for (const mesh of doc.meshes) {
     const packed = Buffer.from(new Index(sorted).buffer)
     if (reordered.has(p.indices)) assert(packed.equals(reordered.get(p.indices)))
     else reordered.set(p.indices, packed)
-    for (const id of Object.values(p.attributes)) {
+    for (const [, id] of attributes(p)) {
       assert(!reordered.has(id))
       assert.equal(doc.accessors[id].count, count)
       const src = stream(id)
@@ -86,7 +96,7 @@ for (const mesh of doc.meshes) {
 const parts = new Map()
 for (const mesh of doc.meshes) {
   for (const p of mesh.primitives) {
-    for (const [name, id] of Object.entries(p.attributes))
+    for (const [name, id] of attributes(p))
       parts.set(id, { name, primitive: p, material: doc.materials[p.material].name })
   }
 }
@@ -154,8 +164,9 @@ for (const [id, a] of doc.accessors.entries()) {
     const pigment = channels.map((x) => Math.min(65535, Math.round(x / 16) * 16))
     filtered = new Uint8Array(pigment.buffer)
   }
-  for (let precision = 18; ; precision++) {
-    if (part?.name === 'POSITION') {
+  const delta = part?.name === 'DELTA'
+  for (let precision = delta ? 12 : 18; ; precision++) {
+    if (delta || part?.name === 'POSITION') {
       filter = precision <= 24 ? 'EXPONENTIAL' : undefined
       filtered = filter
         ? encoder.encodeFilterExp(floats, a.count, stride, precision, 'SharedComponent')
@@ -164,13 +175,13 @@ for (const [id, a] of doc.accessors.entries()) {
     bytes = encoder.encodeGltfBuffer(filtered, a.count, stride, mode)
     check = new Uint8Array(a.count * stride)
     decoder.decodeGltfBuffer(check, a.count, stride, bytes, mode, filter)
-    if (part?.name !== 'POSITION') break
+    if (!delta && part?.name !== 'POSITION') break
     const positions = new Float32Array(check.buffer)
-    if (filter && !safeGeometry(part.primitive, floats, positions)) continue
+    if (filter && !delta && !safeGeometry(part.primitive, floats, positions)) continue
     a.min = [Infinity, Infinity, Infinity]
     a.max = [-Infinity, -Infinity, -Infinity]
     for (let i = 0; i < positions.length; i++) {
-      assert(Math.abs(positions[i] - floats[i]) <= 0.000008)
+      assert(Math.abs(positions[i] - floats[i]) <= (delta ? 0.000004 : 0.000008))
       const axis = i % 3
       a.min[axis] = Math.min(a.min[axis], positions[i])
       a.max[axis] = Math.max(a.max[axis], positions[i])
@@ -208,7 +219,7 @@ for (const [id, a] of doc.accessors.entries()) {
     const decoded = new Uint16Array(check.buffer)
     for (let i = 0; i < original.length; i++) assert(Math.abs(original[i] - decoded[i]) <= 8)
   } else {
-    assert.equal(part.name, 'POSITION')
+    assert(delta || part.name === 'POSITION')
   }
   view.byteLength = check.length
   view.byteOffset = fallback

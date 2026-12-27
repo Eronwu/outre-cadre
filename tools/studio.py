@@ -9,15 +9,17 @@
 
 """Shared Blender studio and carved seat. Geometry uses metres, Z up."""
 
+import json
 import math
 import os
+import subprocess
 from functools import cache
 from itertools import pairwise
 from pathlib import Path
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -379,8 +381,9 @@ def export(stem):
         export_format="GLB",
         export_animations=False,
         export_skins=False,
-        export_morph=False,
+        export_morph=True,
         export_morph_normal=False,
+        export_try_sparse_sk=False,
         export_materials="EXPORT",
         export_image_format="NONE",
         export_normals=True,
@@ -509,13 +512,13 @@ def studio_colour(ob):
             ([-73, 1326, 77], [9, 24, 41], 0.58),
         ):
             spot = (pos - centre) / width
-            colour += amount * np.exp(-0.5 * (spot * spot).sum(1))[:, None] * [0.194, 0.092, 0.011]
+            colour += amount * np.exp(-0.5 * (spot * spot).sum(1))[:, None] * [0.083, 0.036, 0.006]
         for centre, width, amount in (
             ([62, 1082, 116], [15, 36, 32], 0.74),
             ([-81, 1097, 81], [15, 42, 32], 0.525),
         ):
             spot = (pos - centre) / width
-            colour += amount * np.exp(-0.5 * (spot * spot).sum(1))[:, None] * [0.083, 0.042, 0.006]
+            colour += amount * np.exp(-0.5 * (spot * spot).sum(1))[:, None] * [0.047, 0.022, 0.004]
     elif material == "Galon":
         colour = pigment * (0.44 + 0.79 * light)
     else:
@@ -635,12 +638,105 @@ def studio_reflection():
         link(mix.outputs[0], output.inputs["Surface"])
 
 
+def animate():
+    """Bake the browser performance into a portable, editable Blender scene."""
+    samples = subprocess.run(
+        ["node", "tools/motion-samples.js"], cwd=ROOT, check=True, capture_output=True
+    )
+    track = json.loads(samples.stdout)
+    frames = track["frames"]
+    ramps = track["ramps"]
+    scene.render.fps = track["fps"]
+    scene.frame_start = 1
+    scene.frame_end = len(frames) - 1
+
+    def channel(action, path, index, data):
+        line = action.fcurves.new(path, index=index)
+        points = line.keyframe_points
+        # Discard redundant samples in the long resting sections.
+        values = np.array(data)
+        moving = abs(np.diff(values)) > 1e-10
+        use = np.flatnonzero(np.r_[True, moving] | np.r_[moving, True])
+        points.add(len(use))
+        points.foreach_set("co", np.column_stack((use + 1, values[use])).astype("f").ravel())
+        for point in points:
+            point.interpolation = "LINEAR"
+        line.update()
+
+    # The four bones share the chair's coordinate system. The fixed
+    # bone preserves the support at the elbows during the seated shift.
+    bones = ["Torso", "Head", "Locks", "Rest"]
+    pivots = [(0, 0, 0.865), (-0.014, -0.026, 1.183), (0, 0.05, 1.1), (0, 0, 0.78)]
+    data = bpy.data.armatures.new("Joconde")
+    rig = bpy.data.objects.new("Joconde • posture", data)
+    scene.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    for name, pivot in zip(bones, pivots, strict=True):
+        bone = data.edit_bones.new(name)
+        bone.head = pivot
+        bone.tail = Vector(pivot) + Vector((0, 0.085, 0))
+    bpy.ops.object.mode_set(mode="OBJECT")
+    animation = bpy.data.actions.new("Seated movement")
+    z_up = Matrix.Rotation(np.pi / 2, 4, "X")
+    for i, name in enumerate(bones[:3]):
+        pose = rig.pose.bones[name]
+        to_joint = Matrix.Translation(pivots[i])
+        samples = []
+        for frame in frames:
+            motion = Matrix(np.reshape(frame["pose"][i], (4, 4)).T)
+            local = to_joint.inverted() @ z_up @ motion @ z_up.transposed() @ to_joint
+            samples.append([*local.to_translation(), *local.to_quaternion()])
+        values = np.array(samples).T
+        for j in range(7):
+            prop = "location" if j < 3 else "rotation_quaternion"
+            channel(animation, pose.path_from_id(prop), j if j < 3 else j - 3, values[j])
+    rig.animation_data_create().action = animation
+
+    for ob in list(scene.objects):
+        if ob.type != "MESH":
+            continue
+        keys = ob.data.shape_keys
+        if keys:
+            action = bpy.data.actions.new(ob.name + " • expression")
+            for key in list(keys.key_blocks)[1:]:
+                weights = [frame["morphs"][key.name] for frame in frames]
+                channel(action, key.path_from_id("value"), 0, weights)
+            keys.animation_data_create().action = action
+
+        coords = np.empty(len(ob.data.vertices) * 3, np.float32)
+        ob.data.vertices.foreach_get("co", coords)
+        height = coords[2::3]
+        if height.max() <= ramps["torso"][0]:
+            continue
+        hair = ob.name.startswith(("Boucles", "Coiffure", "Voile"))
+        torso = ease(*ramps["torso"], height)
+        head = ease(*ramps["roots" if hair else "neck"], height)
+        locks = (1 - head) * ease(*ramps["tips"], height) if hair else np.zeros_like(head)
+        for name, w in zip(bones, [torso - head - locks, head, locks, 1 - torso], strict=True):
+            # Batch equal weights to keep mesh binding fast in bpy.
+            steps = np.rint(w * 2048).astype(int)
+            if not steps.any():
+                continue
+            group = ob.vertex_groups.new(name=name)
+            order = np.argsort(steps)
+            for ids in np.split(order, np.flatnonzero(np.diff(steps[order])) + 1):
+                weight = steps[ids[0]] / 2048
+                if weight > 0:
+                    group.add(ids.tolist(), weight, "REPLACE")
+        modifier = ob.modifiers.new("Seated movement", "ARMATURE")
+        modifier.object = rig
+    rig.hide_set(True)
+    scene.frame_set(1)
+
+
 def save(label, model, description):
     studio()
     studio_finish()
     studio_reflection()
     varnish(PALETTE["Carnation"])
     catchlight(PALETTE["Iris"])
+    animate()
     bpy.ops.object.select_all(action="DESELECT")
     bpy.context.view_layer.objects.active = model
     scene.name = "OutreCadre • " + label
@@ -708,6 +804,16 @@ def lift(u, v, d):
 
 def blender_xyz(p):
     return np.stack(((p[..., 0] - 480) * K, -p[..., 2] * K, 1.045 - (p[..., 1] - 715.5) * K), -1)
+
+
+def expression(obj, name, points):
+    """Keep the fitted rest mesh, its vertex order and its pigments intact."""
+    if obj.data.shape_keys is None:
+        obj.shape_key_add(name="Basis", from_mix=False)
+    key = obj.shape_key_add(name=name, from_mix=False)
+    key.data.foreach_set("co", blender_xyz(points).astype("f").ravel())
+    key.slider_min = -1.0 if name == "Smile" else 0.0
+    obj.data.update()
 
 
 def unit(v):
@@ -794,12 +900,13 @@ def part(name, points, faces, material_name, finish):
     if material_name in {"Chevelure", "Voile"}:
         # Gather the locks beside the jaw under the edge of the veil.
         x, h, d = p.T
-        reach = ease(225, 346, h) * ease(735, 590, h) * ease(26, 132, d)
+        reach = ease(250, 357, h) * ease(735, 590, h) * ease(26, 132, d)
         turn = 20 * ease(420, 347, x) + 19 * ease(516, 581, x)
         # Sweep both temple locks towards the ears. Move all layers along
         # the easel rays so the veil follows the hair and keeps its outline.
-        sweep = ease(215, 334, h) * ease(494, 367, h) * ease(23, 202, d)
+        sweep = ease(252, 344, h) * ease(494, 367, h) * ease(23, 202, d)
         setback = sweep * (32 * ease(504, 554, x) + 16 * ease(423, 347, x))
+        setback += 14 * ease(525, 598, x) * ease(52, 142, d) * np.exp(-(((h - 263) / 54) ** 2))
         p = lift(
             *project(p).T,
             d
@@ -852,8 +959,28 @@ def verify_fit():
                     raise ValueError(f"{prefix}: intersecting faces {i} and {j}")
         return tree
 
-    # Check the full sockets and lip seam, including hidden faces.
+    # Check the full sockets and lip seam, including the hidden returns
+    # as the upper lids approach their lower counterparts.
     surface("Visage")
+    head = next(ob.data for ob in scene.objects if ob.name.startswith("Visage"))
+    keys = head.shape_keys.key_blocks
+
+    def coordinates(name):
+        points = np.empty(len(head.vertices) * 3, np.float32)
+        keys[name].data.foreach_get("co", points)
+        return points.reshape(-1, 3)
+
+    base = coordinates("Basis")
+    blink = coordinates("Blink") - base
+    roll = coordinates("LidArc") - base
+    eye = (base[:, 1] < -0.081) & (base[:, 2] > 1.248) & (base[:, 2] < 1.305)
+    tri = [t.vertices[:] for t in head.loop_triangles if any(eye[v] for v in t.vertices)]
+    for t in (0.25, 0.5, 0.75, 0.9, 0.97, 1.0):
+        shape = base + t * blink + 4 * t * (1 - t) * roll
+        bvh = BVHTree.FromPolygons(shape.tolist(), tri, all_triangles=True)
+        for i, j in bvh.overlap(bvh):
+            if i < j and set(tri[i]).isdisjoint(tri[j]):
+                raise ValueError(f"Lid intersection at {t:.0%} closure")
     chair = [
         "Chaise",
         "Accoudoir",

@@ -67,6 +67,8 @@ The painting serves as a reference for proportions, pose and colour. Comparisons
 
 The comparison in the README shows a crop of the painting next to the WebGL sculpture on a neutral background. Its camera matches the game’s easel. The profile, the back of the head and hidden parts of the hands and clothes are interpretations.
 
+The sitter’s glances, blinks, smile and small changes of posture are original interpretations for this chapter. The [movement sequence](../src/gesture.js) drives the sculpted eyelids, lashes, eyes and cheeks. The hair and silk veil follow the head and shoulders with a slight delay in the lower locks. The [Blender build](../tools/studio.py) samples the same movements into editable keyframes.
+
 For the profile study we checked the transition from the nasal bones to cartilage and soft tissue against [Anatomy of the nasal profile](https://pmc.ncbi.nlm.nih.gov/articles/PMC2526105/). We used the landmarks described by [Sforza and colleagues](https://www.sciencedirect.com/science/article/pii/S0379073810003762) to estimate the angle at the root between the base and the tip. The sculpt uses surface extrema as approximations. Population measurements provide context and cannot identify this sitter’s actual profile.
 
 ## Software and models

@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { asset } from './assets.js'
 import { shadowMap } from './build.js'
 import { pigmentNoise } from './sfumato.js'
+import { createPose, skinning } from './gesture.js'
 import { terrace } from './space.js'
 
 // The Blender camera and chair positions are measured in metres.
@@ -17,9 +18,10 @@ export const portraitFov = (aspect) =>
 
 // All pigments are linear vertex colours. The surface itself, including
 // the iris and the crescent of the eyelid, supplies the shading normals.
-function portraitMaterial(name, fibres) {
+function portraitMaterial(name, fibres, rig) {
   return new T.ShaderMaterial({
     name,
+    uniforms: rig.uniforms,
     transparent: name === 'Voile',
     depthWrite: name !== 'Voile',
     side: name === 'Voile' ? T.DoubleSide : T.FrontSide,
@@ -29,6 +31,7 @@ function portraitMaterial(name, fibres) {
       VEIL: +(name === 'Voile'),
       FLESH: +(name === 'Carnation'),
       EYE: +(name === 'Iris' || name === 'Sclera'),
+      LASHES: +(name === 'Cils'),
       HAIR: +(name === 'Chevelure'),
       SATIN: +(name === 'Brocart' || name === 'Damas'),
       SLEEVE: +(name === 'Brocart'),
@@ -37,19 +40,29 @@ function portraitMaterial(name, fibres) {
       THREAD: +(name === 'Galon'),
     },
     vertexShader: `
+      #include <morphtarget_pars_vertex>
+      ${skinning}
       varying vec3 pigment, norm, eye, local;
       #if BUNDLES == 1
         attribute float _fibre;
         varying float arc;
       #endif
       void main() {
+        vec3 transformed=position;
+        #include <morphtarget_vertex>
         #if BUNDLES == 1
           arc = _fibre;
         #endif
         pigment=color.rgb;
-        norm=mat3(modelMatrix)*normal;
+        mat4 bones=posture(position.y, ${name === 'Chevelure' || name === 'Voile' ? '1.' : '0.'});
+        vec3 direction=normal;
+        #if EYE == 1
+          // Turn the reflection with the curved iris (12.22 mm globe).
+          direction+=(transformed-position)/.01222;
+        #endif
+        norm=mat3(modelMatrix)*mat3(bones)*direction;
         local=position;
-        vec4 point=modelMatrix*vec4(position,1.);
+        vec4 point=modelMatrix*bones*vec4(transformed,1.);
         eye=cameraPosition-point.xyz;
         gl_Position=projectionMatrix*viewMatrix*point;
       }`,
@@ -95,6 +108,9 @@ function portraitMaterial(name, fibres) {
           vec3 window=normalize(view+normalize(vec3(-.317,.557,.79)));
           float glass=max(0.,dot(n,window));
           base+=gold*(.004*pow(shine,33.)+.173*pow(glass,1090.)+.009*pow(glass,102.));
+        #elif LASHES == 1
+          // Reflected light in the narrow line where the lids meet.
+          base=pigment*(.41+.32*max(0.,key))+vec3(.083,.027,.008);
         #elif VEIL == 1
           float gauze=noise3(local*vec3(1950.,614.,1400.));
           base=pigment*(.24+.71*max(key,0.))+.009*gold*rim;
@@ -109,14 +125,14 @@ function portraitMaterial(name, fibres) {
           float edge=(1.-smoothstep(-93.,-36.,p.x));
           float chestnut=smoothstep(.02,.95,dot(n,normalize(vec3(-.96,.074,.27))));
           base=pigment*(.48+.68*max(key,0.)+.31*fill)+vec3(.001,.0004,.0036);
-          base*=1.+.52*fibre+.58*wave;
+          base*=1.+.42*fibre+.49*wave;
           base+=vec3(.012,.003,.0014)*chestnut*(1.+fibre+.5*wave);
           #if BUNDLES == 1
             float width=fwidth(arc);
             float glint=sin(arc*2.28+sin(arc*.91))*(1.-smoothstep(.72,2.3,width))
                      +.58*cos(arc*5.26)*(1.-smoothstep(.3,1.07,width));
-            base*=1.+.16*glint;
-            base+=gold*.003*max(0.,glint)*(.32+.68*pow(shine,7.));
+            base*=1.+.225*glint;
+            base+=gold*.004*max(0.,glint)*(.32+.68*pow(shine,7.));
           #endif
           base+=gold*(.007*pow(shine,27.)+.014*rim*fill)*(.96+fibre);
           vec3 tuft=(p-vec3(-28.,1354.,111.))/vec3(24.,21.,34.);
@@ -126,12 +142,12 @@ function portraitMaterial(name, fibres) {
           float honey=exp(-.5*dot(tuft,tuft))+.72*exp(-.5*dot(aureole,aureole))
                      +.54*exp(-.5*dot(parting,parting))+.58*exp(-.5*dot(soft,soft));
           base*=vec3(.57,.51,.89)+edge*vec3(.21,.17,.04);
-          base+=vec3(.194,.092,.011)*honey*(1.+.19*fibre+.16*wave);
+          base+=vec3(.083,.036,.006)*honey*(1.+.24*fibre+.35*wave);
           base+=vec3(.015,.002,.0039)*edge*(.43+1.13*wave+.92*fibre);
           // Amber and umber reflected by the folded edge of the sleeve.
           vec3 curl=(p-vec3(62.,1082.,116.))/vec3(15.,36.,32.);
           vec3 lock=(p-vec3(-81.,1097.,81.))/vec3(15.,42.,32.);
-          base+=vec3(.083,.042,.006)*(exp(-.5*dot(curl,curl))+.71*exp(-.5*dot(lock,lock)))
+          base+=vec3(.047,.022,.004)*(exp(-.5*dot(curl,curl))+.71*exp(-.5*dot(lock,lock)))
                   *(.74+.96*wave+.91*fibre);
         #else
           // Coloured shadow in velvet. The exposed silk of the gathered
@@ -177,7 +193,7 @@ function portraitMaterial(name, fibres) {
   })
 }
 
-export async function loadFigure(m, onProgress) {
+export async function loadFigure(m, onProgress, rig = createPose()) {
   // Direct links preload the versioned file. Ordinary visits fetch it on entry.
   const url = document.getElementById('sculpture-file')?.href ?? asset('/world/joconde-3d.glb')
   const buffer = await new T.FileLoader().setResponseType('arraybuffer').loadAsync(url, onProgress)
@@ -186,19 +202,29 @@ export async function loadFigure(m, onProgress) {
     .parseAsync(buffer, '')
   group.position.set(chair.x, terrace.level, chair.z)
   const palette = new Map()
+  const keys = []
   group.traverse((node) => {
     if (!node.isMesh) return
+    for (const [name, index] of Object.entries(node.morphTargetDictionary ?? {}))
+      keys.push({ name, index, weights: node.morphTargetInfluences })
     if (node.geometry.attributes.color) {
       const name = node.material.name
       const fibres = Boolean(node.geometry.attributes._fibre)
       const key = fibres ? name + '/locks' : name
-      if (!palette.has(key)) palette.set(key, portraitMaterial(name, fibres))
+      if (!palette.has(key)) palette.set(key, portraitMaterial(name, fibres, rig))
       node.material.dispose()
       node.material = palette.get(key)
     }
     node.castShadow = !node.material.transparent
     node.receiveShadow = true
   })
+  let last = 0
+  group.pose = (seconds) => {
+    if (last === seconds) return
+    last = seconds
+    const frame = rig.update(seconds)
+    for (const { name, index, weights } of keys) weights[index] = frame[name]
+  }
   const shadow = new T.Mesh(
     new T.PlaneGeometry(1.62, 1.84),
     m.flat(0xffffff, { map: shadowMap(), transparent: true, depthWrite: false }),

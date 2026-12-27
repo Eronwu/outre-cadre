@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { createPose, skinning } from './gesture.js'
 
 // Value noise in object space, shared by the surface and the final glaze.
 export const pigmentNoise = `
@@ -22,7 +23,7 @@ export const pigmentNoise = `
 // The soft contours of the sitter are rendered from this frame alone.
 // The depth buffer keeps the grain of the ground attached to the model
 // when the camera circles the chair, including the return of the veil.
-export function studioLens(renderer, origin) {
+export function studioLens(renderer, origin, rig = createPose()) {
   const frame = new T.WebGLRenderTarget(1, 1, {
     colorSpace: T.SRGBColorSpace,
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
@@ -33,6 +34,7 @@ export function studioLens(renderer, origin) {
   const lens = new T.Scene()
   const pass = new T.ShaderMaterial({
     uniforms: {
+      ...rig.uniforms,
       image: { value: frame.texture },
       depths: { value: frame.depthTexture },
       stepUV: { value: new T.Vector2() },
@@ -47,6 +49,7 @@ export function studioLens(renderer, origin) {
       uniform vec2 stepUV;
       uniform float aperture, strength;
       uniform mat4 unproject;
+      ${skinning}
       ${pigmentNoise}
       // Thin hairlines in the varnish follow the grain of the panel.
       // Offsets change along a split, with much shorter cross branches.
@@ -131,7 +134,11 @@ export function studioLens(renderer, origin) {
         wear *= (.58+.55*breaks)*(.38+.62*min(1.,surface))*(.68+.32*upright);
         paint*=1.-clamp(wear,.0,.88)*.99*(.28+.72*lit);
         float spark=max(spine*1.52, split*.69)*smoothstep(.014,.347,wisp+stipple*.81+.61*warp);
-        paint+=vec3(.109,.099,.094)*(1.-lit)*spark*mix(.36,1.11,upright)*mix(1.,.53,dress);
+        // In deep umber only a warm glimmer remains. White cracks on
+        // the veil otherwise flash as its fine strands cross a pixel.
+        vec3 glint=mix(vec3(.017,.009,.005),vec3(.109,.099,.094),
+                       max(dress*(1.-smoothstep(945.,1086.,r.y)),smoothstep(.045,.145,paint.r)));
+        paint+=glint*(1.-lit)*spark*mix(.36,1.11,upright)*mix(1.,.53,dress);
         float edge=splitMark((pnt-vec3(.21,0.,0.))*vec3(.283,.151,.107),.022);
         paint+=vec3(.148,.116,.074)*lit*edge*upright*smoothstep(-.21,.23,wisp);
         float chalk=noise3(pnt*vec3(2.284,.951,1.804)+stipple*.29);
@@ -151,7 +158,11 @@ export function studioLens(renderer, origin) {
         float dress=1.-smoothstep(.77,1.1,dot(body,body));
         sketch=max(sketch,dress)*strength;
         if (sketch>0.) {
-          vec3 mm=local*1000.;
+          // Undo the seated pose before applying the grain. On the
+          // face this is the exact inverse of the rigid head transform.
+          float hair=smoothstep(.046,.086,abs(local.x+.015));
+          mat4 bones=posture(local.y,hair);
+          vec3 mm=transpose(mat3(bones))*(local-bones[3].xyz)*1000.;
           float rim=smoothstep(26.,89.,abs(mm.x+20.));
           float face=smoothstep(72.,114.,mm.z)*smoothstep(1148.,1182.,mm.y);
           float centre=face*(1.-smoothstep(8.,33.,mm.x))*smoothstep(-66.,-48.,mm.x);

@@ -711,7 +711,8 @@ def assemble():
         "La-Joconde",
         model,
         "Mona Lisa after Leonardo da Vinci. Three-dimensional interpretation. "
-        "Inspect the relief with solid lighting, or use the easel camera for the painted study.",
+        "Play the timeline for the seated movement. Frame 1 holds the painted pose. "
+        "Inspect the relief in solid lighting or render the scene from the easel camera.",
     )
 
 

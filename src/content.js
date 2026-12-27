@@ -5,6 +5,7 @@ export const content = {
     title: 'OutreCadre · Beyond the Frame — Passage 711',
     lang: 'Language',
     guide: 'Visitor guide',
+    motion: 'Mona Lisa’s movements',
     scenery: 'Ambient motion',
     settings: ['System', 'On', 'Off'],
     water: 'Watch the swallows skim the river. Tap the water to send out ripples.',
@@ -55,7 +56,7 @@ export const content = {
     description:
       'Drag to look around. Walk up to the Mona Lisa and step through the frame. From the painter’s seat, turn around to see the gallery behind you. Stand up and follow the path to the river. Approach the three gold markers to collect the notes.',
     interpretation:
-      'The seated figure is a new Blender sculpture based on Leonardo’s composition. Her profile and back, the terrace and the valley are interpretations. Room 711 is an approximation.',
+      'The seated figure is a Blender sculpture based on Leonardo’s composition. Her movements, profile and back, the terrace and the valley are interpretations. Room 711 is an approximation.',
     commands: [
       'Walk',
       'Walk faster',
@@ -114,6 +115,7 @@ export const content = {
     title: 'OutreCadre · Au-delà du cadre — Passage 711',
     lang: 'Langue',
     guide: 'Guide de visite',
+    motion: 'Mouvements de la Joconde',
     scenery: 'Animations du décor',
     settings: ['Système', 'Oui', 'Non'],
     water:
@@ -167,7 +169,7 @@ export const content = {
     description:
       'Faites glisser pour regarder autour de vous. Approchez-vous de La Joconde et traversez le cadre. Depuis le siège du peintre, retournez-vous pour apercevoir le musée. Levez-vous et descendez vers la rivière. Approchez-vous des trois repères dorés pour compléter votre carnet.',
     interpretation:
-      'Cette sculpture en 3D reprend la composition de Léonard. Le profil, le dos du modèle, la terrasse et la vallée sont imaginés. La salle 711 est une reconstitution approximative.',
+      'Cette sculpture en 3D reprend la composition de Léonard. Les gestes, le profil et le dos du modèle, la terrasse et la vallée sont imaginés. La salle 711 est une reconstitution approximative.',
     commands: [
       'Marcher',
       'Accélérer',
@@ -226,6 +228,7 @@ export const content = {
     title: 'OutreCadre · 画框之外 — Passage 711',
     lang: '语言',
     guide: '操作指南',
+    motion: '人物微动作',
     scenery: '环境微动作',
     settings: ['跟随系统', '开启', '关闭'],
     water: '在桥上看看燕子如何掠过水面。轻点河水，也能泛起涟漪。',
@@ -276,7 +279,7 @@ export const content = {
     description:
       '按住鼠标或用手指拖动环视。走近《蒙娜丽莎》，穿过画框。在画家的位置转身，可以看到身后的展厅。起身后，从模特身旁走入河谷。靠近三处金色标记，阅读并收录手记。',
     interpretation:
-      '坐像依据达·芬奇的画面构图在 Blender 中重新塑造。侧脸、背面、露台和河谷是根据画面线索推想的，711 厅为参考复原。',
+      '坐像依据达·芬奇的画面构图在 Blender 中重新塑造。人物的动作、侧脸、背面、露台和河谷是根据画面线索推想的，711 厅为参考复原。',
     commands: [
       '行走',
       '快走',

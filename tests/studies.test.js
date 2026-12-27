@@ -1,11 +1,12 @@
 import test from 'node:test'
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { Matrix4, PerspectiveCamera, Vector3 } from 'three'
+import { Matrix4, PerspectiveCamera, Ray, Vector3 } from 'three'
 import { content, languages } from '../src/content.js'
 import { chair, painter, portraitFov } from '../src/sitter.js'
 import { inspection } from '../src/orbit.js'
 import { studioLens } from '../src/sfumato.js'
+import { createPose, duration, gesture, ramps } from '../src/gesture.js'
 import { terrace } from '../src/space.js'
 
 const file = readFileSync('public/world/joconde-3d.glb')
@@ -33,7 +34,7 @@ function meshes(material) {
     .filter((p) => doc.materials[p.material].name === material)
 }
 
-test('the sitter is one untextured, static sculpture with independent eyes and hands', () => {
+test('one untextured sculpture carries the expression keys and independent eyes and hands', () => {
   assert.deepEqual(
     readdirSync('public/world').filter((name) => name.endsWith('.glb')),
     ['joconde-3d.glb'],
@@ -41,7 +42,11 @@ test('the sitter is one untextured, static sculpture with independent eyes and h
   for (const key of ['images', 'textures', 'skins', 'animations']) assert(!doc[key], key)
   assert(!doc.buffers.some((b) => b.uri))
   for (const p of doc.meshes.flatMap((m) => m.primitives)) {
-    assert(!p.targets)
+    for (const target of p.targets ?? []) {
+      assert.deepEqual(Object.keys(target), ['POSITION'])
+      assert.equal(doc.accessors[target.POSITION].count, doc.accessors[p.attributes.POSITION].count)
+      assert(stream(target.POSITION).every(Number.isFinite))
+    }
     assert(!Object.keys(p.attributes).some((k) => k.startsWith('TEXCOORD_')))
     if (!['Walnut', 'Brass'].includes(doc.materials[p.material].name)) {
       const c = doc.accessors[p.attributes.COLOR_0]
@@ -59,6 +64,99 @@ test('the sitter is one untextured, static sculpture with independent eyes and h
   const head =
     doc.accessors[doc.meshes.find((m) => m.name.startsWith('Visage')).primitives[0].attributes.POSITION]
   assert(head.count > 50000 && head.max[2] - head.min[2] > 0.16)
+})
+
+test('the eyelids close over both irises and the smile stays on the face', () => {
+  const face = doc.meshes.find((m) => m.name.startsWith('Visage'))
+  const p = face.primitives[0]
+  const points = stream(p.attributes.POSITION)
+  const delta = (key) => stream(p.targets[face.extras.targetNames.indexOf(key)].POSITION)
+  const blink = delta('Blink'),
+    smile = delta('Smile'),
+    arc = delta('LidArc')
+  const closed = points.map((v, i) => v + blink[i])
+  for (let i = 0; i < points.length; i += 3) {
+    const h = points[i + 1]
+    if (h < 1.24 || h > 1.31) {
+      assert(blink[i + 1] === 0)
+      assert(arc[i + 2] === 0)
+    }
+    if (h < 1.18 || h > 1.275) assert(smile[i + 1] === 0)
+  }
+  assert(smile.some((v, i) => i % 3 === 1 && v > 0.0013))
+  assert(arc.some((v, i) => i % 3 === 2 && v > 0.0007))
+  const faces = stream(p.indices)
+  const a = new Vector3(),
+    b = new Vector3(),
+    c = new Vector3(),
+    hit = new Vector3()
+  const origin = new Vector3(0, painter.y - terrace.level, painter.z - chair.z)
+  // Cast from the easel through the pupil and both sides of each iris.
+  // The cornea must be in front at rest and behind the closed eyelids.
+  for (const iris of meshes('Iris')) {
+    const { min, max } = doc.accessors[iris.attributes.POSITION]
+    const centre = new Vector3().fromArray(min).lerp(new Vector3().fromArray(max), 0.5)
+    for (const x of [-0.002, 0, 0.002]) {
+      const r = new Ray(
+        origin,
+        centre
+          .clone()
+          .add(new Vector3(x, 0, 0))
+          .sub(origin)
+          .normalize(),
+      )
+      function nearest(vertices, indices) {
+        let d = Infinity
+        for (let j = 0; j < indices.length; j += 3) {
+          a.fromArray(vertices, indices[j] * 3)
+          b.fromArray(vertices, indices[j + 1] * 3)
+          c.fromArray(vertices, indices[j + 2] * 3)
+          if (r.intersectTriangle(a, b, c, false, hit)) d = Math.min(d, hit.distanceTo(origin))
+        }
+        return d
+      }
+      const front = nearest(stream(iris.attributes.POSITION), stream(iris.indices))
+      assert(Number.isFinite(front))
+      assert(nearest(points, faces) > front)
+      assert(nearest(closed, faces) < front)
+    }
+  }
+  for (const m of doc.meshes.filter((m) => m.name.startsWith('Cils')))
+    assert.deepEqual(m.extras.targetNames, ['Blink', 'LidArc'])
+})
+
+test('the pose returns to the panel and keeps the hands and seat anchored', () => {
+  const rig = createPose()
+  const { torsoPose, headPose, lockPose } = rig.uniforms
+  const identity = new Matrix4()
+  let previous,
+    count = 0,
+    reachedLeft = false,
+    reachedRight = false
+  for (let i = 0; i <= duration * 60; i++) {
+    const t = i / 60
+    const weights = rig.update(t)
+    assert(Object.values(weights).every((v) => v >= -1 && v <= 1))
+    if (weights.Blink === 1 && previous?.Blink !== 1) count++
+    const angle = gesture(t).head.yaw
+    if (angle < -3) reachedLeft = true
+    if (angle > 3) reachedRight = true
+    assert(Math.abs(angle) < 4)
+    if (i === 0 || i === duration * 60) {
+      for (const bone of [torsoPose, headPose, lockPose]) assert(bone.value.equals(identity))
+      assert(Object.values(weights).every((v) => v === 0))
+    }
+    previous = weights
+  }
+  assert(count >= 10 && reachedLeft && reachedRight)
+  rig.update(3.9)
+  assert(!headPose.value.equals(lockPose.value))
+  assert(!lockPose.value.equals(torsoPose.value))
+  for (const mesh of doc.meshes.filter((m) => /^(Main |Chaise|Accoudoir)/.test(m.name))) {
+    const primitive = mesh.primitives[0]
+    assert(!primitive.targets)
+    assert(doc.accessors[primitive.attributes.POSITION].max[1] < ramps.torso[0], mesh.name)
+  }
 })
 
 test('the sculpture has no collapsed triangles or spikes in the head, hair, veil or hands', () => {

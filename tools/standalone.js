@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, readdir, stat } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, readdir, stat, rm } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
@@ -16,6 +16,11 @@ for (const name of await readdir('public', { recursive: true, withFileTypes: tru
   if (!name.isFile() || name.name === 'third-party-notices.txt') continue
   const path = name.parentPath + '/' + name.name
   const key = path.slice('public'.length).replace('/world/ridges.bin', '/world/ridges-v1.bin')
+  // Finder can leave directory metadata next to the reference painting.
+  if (name.name === '.DS_Store') {
+    await rm('dist' + key, { force: true })
+    continue
+  }
   const type = types[extname(name.name)]
   assert.ok(type, 'Unknown asset ' + name.name)
   // Read the post-build assets so Pages and the offline copy share one mesh.

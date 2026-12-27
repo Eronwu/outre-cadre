@@ -10,15 +10,18 @@ const link = (url, label) =>
   '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + ' ↗</a>'
 
 export function journal(pause) {
-  const preference = 'outrecadre:scenery'
   const system = matchMedia('(prefers-reduced-motion: reduce)')
   const settings = ['auto', 'on', 'off']
-  let choice = 'auto'
-  try {
-    const value = localStorage.getItem(preference)
-    if (settings.includes(value)) choice = value
-  } catch {}
-  const animated = () => (choice === 'auto' ? !system.matches : choice === 'on')
+  const choices = { motion: 'auto', scenery: 'auto' }
+  for (const key of Object.keys(choices)) {
+    try {
+      const value = localStorage.getItem('outrecadre:' + key)
+      if (settings.includes(value)) choices[key] = value
+    } catch {}
+  }
+  const enabled = (choice) => (choice === 'auto' ? !system.matches : choice === 'on')
+  const animated = () => enabled(choices.scenery)
+  const sitterMoves = () => enabled(choices.motion)
   function refreshHint() {
     const hint = $('#water-hint')
     if (hint) hint.hidden = !animated()
@@ -97,18 +100,28 @@ export function journal(pause) {
     const mapping = t.commands
       .map((label, i) => '<div class="commands">' + t.keys[i] + '<span>' + label + '</span></div>')
       .join('')
+    const controls = Object.keys(choices)
+      .map(
+        (key) =>
+          '<label class="commands">' +
+          t[key] +
+          '<select id="' +
+          key +
+          '">' +
+          settings
+            .map((value, i) => '<option value="' + value + '">' + t.settings[i] + '</option>')
+            .join('') +
+          '</select></label>',
+      )
+      .join('')
     show(
       'OUTRECADRE',
       t.guide,
       '<p>' +
         t.description +
-        '</p><label class="commands">' +
-        t.scenery +
-        '<select id="scenery">' +
-        settings
-          .map((value, i) => '<option value="' + value + '">' + t.settings[i] + '</option>')
-          .join('') +
-        '</select></label><small id="water-hint">' +
+        '</p>' +
+        controls +
+        '<small id="water-hint">' +
         t.water +
         '</small><small>' +
         t.interpretation +
@@ -123,15 +136,17 @@ export function journal(pause) {
         download +
         '</small>',
     )
-    const select = $('#scenery')
-    select.value = choice
     refreshHint()
-    select.onchange = () => {
-      choice = select.value
-      refreshHint()
-      try {
-        localStorage.setItem(preference, choice)
-      } catch {}
+    for (const key of Object.keys(choices)) {
+      const select = $('#' + key)
+      select.value = choices[key]
+      select.onchange = () => {
+        choices[key] = select.value
+        refreshHint()
+        try {
+          localStorage.setItem('outrecadre:' + key, select.value)
+        } catch {}
+      }
     }
   }
   $('#journal').onclick = list
@@ -142,5 +157,5 @@ export function journal(pause) {
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
       panel.close()
   }
-  return { list, story, read, help, panel, animated }
+  return { list, story, read, help, panel, animated, sitterMoves }
 }

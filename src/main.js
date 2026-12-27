@@ -3,6 +3,7 @@ import { music } from './music.js'
 import { materials } from './build.js'
 import { loadFigure, painter, chair, portraitFov } from './sitter.js'
 import { studioLens } from './sfumato.js'
+import { createPose } from './gesture.js'
 import { inspection } from './orbit.js'
 import { gallery } from './gallery.js'
 import { landscape } from './landscape.js'
@@ -70,9 +71,11 @@ async function start() {
   camera.layers.enable(1) // Flights are omitted from distant, cached water reflections.
   camera.rotation.order = 'YXZ'
   const other = camera.clone()
-  const renderWorld = studioLens(renderer, new T.Vector3(chair.x, terrace.level, chair.z))
+  const rig = createPose()
+  const renderWorld = studioLens(renderer, new T.Vector3(chair.x, terrace.level, chair.z), rig)
   let rise = 0,
     stand = false,
+    sitterTime = 0,
     orbit = null,
     stroll = null
   const galleryFov = (ratio) => (ratio < 0.86 ? 64 : 51)
@@ -169,11 +172,16 @@ async function start() {
         const [valley, passageEffect, sitter] = await Promise.all([
           landscape(m, returnFrame.texture, startView === 'bridge' ? 3 : undefined),
           passage(renderer, renderWorld),
-          loadFigure(m, (event) => {
-            if (preparation === attempt) modelProgress(event)
-          }),
+          loadFigure(
+            m,
+            (event) => {
+              if (preparation === attempt) modelProgress(event)
+            },
+            rig,
+          ),
         ])
         valley.scene.add(sitter)
+        valley.poseSitter = sitter.pose
         if (preparation === attempt) sculpture = 1
         return { valley, passageEffect }
       },
@@ -325,6 +333,8 @@ async function start() {
     orbit = null
     pause()
     stroll = null
+    // Rejoin Leonardo's composition before the sitter moves again.
+    sitterTime = 0
     pose = { ...painter }
     stand = false
     rise = 0
@@ -762,6 +772,9 @@ async function start() {
     const motion = notes.animated()
     const elapsed = motion && !notes.panel.open ? dt : 0
     if (inside || transition) {
+      if (!inside || !notes.sitterMoves()) sitterTime = 0
+      else if (!transition && !notes.panel.open) sitterTime += dt
+      world.poseSitter(sitterTime)
       if (inside) valleyTime += elapsed
       world.tick(valleyTime, pose, motion)
     }

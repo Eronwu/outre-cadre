@@ -7,7 +7,7 @@
 # of merchantability and fitness for a particular purpose.
 # See ../docs/licenses/GPL-3.0.txt or https://www.gnu.org/licenses/.
 
-"""Anatomical fitting for the static, seated Joconde.
+"""Anatomical fitting and facial movements for the seated Joconde.
 The small neutral head, neck and hand cages in anatomy.npz are from Dan
 Ulrich's CC0 meshes in Blender Studio's Human Base Meshes 1.4.1. The final
 character, her facial measurements, expression, pose and costume are local.
@@ -19,8 +19,10 @@ import numpy as np
 from studio import (
     ROOT,
     D,
+    K,
     curve,
     ease,
+    expression,
     lift,
     mix,
     part,
@@ -236,6 +238,96 @@ def flesh(v):
     return rgb
 
 
+def lid_line(pos):
+    """Closure seam in millimetres along the three-quarter turn of the face."""
+    x = (pos[:, 0] - 475) * (1000 * K)
+    d = (pos[:, 2] - 64) * (1000 * K)
+    lateral = 0.968 * x + 0.25 * d
+    depth = 0.968 * d - 0.25 * x
+    # The two arcs rise a little toward the corners. The wet edge also
+    # slopes down slightly from the inside to the outside of the lid.
+    u = np.where(lateral < 0, -lateral - 35, lateral - 22.3)
+    height = np.where(lateral < 0, 1276.19 + 0.010 * u * u, 1274.72 + 0.0064 * u * u)
+    rim = np.where(lateral < 0, 87.9 - 0.036 * u * u, 88.1 - 0.03 * (u - 6) ** 2)
+    return height - 0.06 * (depth - rim), depth, lateral
+
+
+def blink(p, v, lashes=False):
+    """Roll the two lid margins over the globe, following the fitted fissure.
+
+    The aperture in millimetres differs between the two eyes. Measure it
+    on the shaped head, but use the neutral cage to separate the two lids
+    and leave the inner socket untouched. The second key is the outward
+    bow halfway through a blink, applied with weight 4t(1-t).
+    """
+    x, y, h = v.T
+    a = abs(x)
+    opening, near = curve(
+        [
+            [20.9, 0, 0],
+            [22.5, 3.16, 2.9],
+            [25, 5.84, 5.39],
+            [29, 7.93, 7.17],
+            [32.6, 8.68, 7.77],
+            [35, 8.18, 7.3],
+            [39, 6.06, 5.45],
+            [42, 3.9, 3.4],
+            [44, 2.32, 2.11],
+            [45.6, 0, 0],
+        ],
+        a,
+    ).T
+    gap = np.where(x < 0, opening, near)
+    mid = 1534.34 - 0.009 * (a - 34) ** 2 + 0.021 * (a - 34)
+    upper = ease(-1.5, 1.5, h - mid)
+    margin = abs(h - mid) - 0.62 * gap
+    lid = ease(14.5, 0.0, margin) * ease(113.5, 126.4, -y)
+    # Rotate the tiny lash fans down with their roots.
+    tip = 0.0
+    if lashes:
+        gap = np.repeat(gap[::24], 24)
+        upper, lid = np.ones_like(h), 1.0
+        tip = np.tile(np.repeat(np.linspace(0, 1, 6), 4), len(p) // 24)
+    span = lid * gap / 8.5 * ease(21.3, 22.7, a) * ease(45.12, 44.25, a)
+    down = (upper - 0.205) * 9.3 + 2.04 * tip
+    front = 1.58 + 0.77 * upper - 0.57 * tip
+    # Follow the depth of the cornea along the three-quarter turn.
+    arc = np.array([-0.249, 0.0, 0.968])
+    scale = span[:, None] / (1000 * K)
+    closed = p + scale * (
+        np.column_stack((0.24 * span, down, np.zeros_like(span))) + front[:, None] * arc
+    )
+    bow = p + scale * (0.17 + 0.72 * upper)[:, None] * arc
+    if not lashes:
+        # Compress the tissue gently on either side of the seam. Preserve
+        # the canthi and keep the two returns from passing through each other.
+        travel = np.linalg.norm(closed - p, axis=1) * (1000 * K)
+        side = np.where(h > mid, 1, -1)
+        closed += (0.09 / (1000 * K) * ease(0.1, 2.2, travel) * (side > 0))[:, None] * arc
+        line = lid_line(closed)[0]
+        separation = (1045 + (715.5 - closed[:, 1]) * (1000 * K) - line) * side
+        padding = 0.032 * np.logaddexp(0, (0.003 - separation) / 0.032)
+        contact = ease(21.65, 22.6, a) * ease(45, 44, a) * ease(0, 0.5, travel)
+        closed[:, 1] -= padding * side * contact / (1000 * K)
+    return closed, bow
+
+
+def smile(obj, p, v):
+    """Lift the mouth corners and upper cheeks together without parting the lips."""
+    x, y, h = v.T
+    a = abs(x)
+    skin = ease(95, 126, -y) * ease(52, 33, a)
+    corner = skin * ease(31, 0, abs(h - 1467)) * ease(24, 0, abs(a - 22))
+    cheek = skin * ease(35, 0, abs(h - 1490)) * ease(24, 0, abs(a - 30))
+    lift = (1.54 + 0.15 * np.tanh(x / 9)) * corner + 0.66 * cheek
+    sideways = np.tanh(x / 13) * (1.05 * corner + 0.34 * cheek)
+    depth = -0.51 * corner + 0.68 * cheek
+    offset = np.column_stack(
+        (0.968 * sideways - 0.25 * depth, -lift, 0.25 * sideways + 0.968 * depth)
+    )
+    expression(obj, "Smile", p + offset / (1000 * K))
+
+
 def eyelashes(sign, label):
     # Follow the upper margin of the actual eyelid. Taper the individual
     # lashes into the outer canthus. The lower margin stays bare.
@@ -283,7 +375,41 @@ def eyelashes(sign, label):
     p[:, 1] += 1.74 * ease(30, 43, side) - 0.98 * ease(44, 27, abs(side))
     fs = rings(bundle[0])[1]
     faces = [[i * 24 + j for j in poly] for i in range(count) for poly in fs]
-    part("Cils" + label, p, faces, "Cils", [78, 39, 22])
+    closed, bow = blink(p, bundle.reshape(-1, 3), True)
+
+    # The dark, moist rim behind the roots follows the upper lid. It
+    # fills the tiny slit between the two skin surfaces at full closure.
+    def roots(points):
+        return points.reshape(count, 6, 4, 3)[:, 0].mean(axis=1)
+
+    hoop = np.arange(8)[None, :] * np.pi / 4
+    start = roots(p)
+    end = roots(closed)
+    end += (1.86 * ease(42, 45, x))[:, None] * np.array([0.968, 0, 0.25]) * sign / (1000 * K)
+    line, depth, lateral = lid_line(end)
+    radius = np.where(
+        sign < 0, 86.45 - 0.038 * (lateral + 35.6) ** 2, 87.75 - 0.034 * (lateral - 28.2) ** 2
+    )
+    if sign > 0:
+        radius -= 1.67 * ease(41, 44.4, x)
+    forward = np.array([-0.25, 0, 0.968]) / (1000 * K)
+    up = np.array([0, -1, 0]) / (1000 * K)
+    end += (radius - depth)[:, None] * forward
+    corner = 0.55 * ease(40.5, 44.2, x) + 0.86 * ease(24.5, 21.5, x)
+    end[:, 1] = 715.5 + (1045 - line - corner) / (1000 * K)
+    # Round off the fine inner corner where the lashes disappear.
+    taper = 0.12 + 0.88 * ease(21.35, 22.79, x[:, None]) if sign > 0 else 1.0
+    rim_x, rim_y = taper * np.cos(hoop), taper * np.sin(hoop)
+    ring = start[:, None] + (0.51 * rim_x - 0.55)[..., None] * forward
+    ring += (0.15 * rim_y + 0.18)[..., None] * up
+    folded = end[:, None] + ((0.76 + 0.64 * corner[:, None]) * rim_x)[..., None] * forward
+    folded += ((0.43 + 0.82 * corner[:, None]) * rim_y)[..., None] * up
+    contour, seam = rings(ring)
+    faces.extend([[len(p) + j for j in poly] for poly in seam])
+    lashes = part("Cils" + label, np.vstack([p, contour]), faces, "Cils", [78, 39, 22])
+    expression(lashes, "Blink", np.vstack([closed, folded.reshape(-1, 3)]))
+    arc = ring + (roots(bow) - start)[:, None]
+    expression(lashes, "LidArc", np.vstack([bow, arc.reshape(-1, 3)]))
 
 
 def eyes(sign):
@@ -299,7 +425,7 @@ def eyes(sign):
     rgb = mix(rgb, [97, 53, 24], 0.53 * ease(1534, 1538, h))
     part("Sclère" + label, fit_face(sphere), fs, "Sclera", rgb)
     # A curved iris and pupil over the globe, directed at the painter.
-    # The gaze is fixed. No billboards or viewer-facing discs.
+    # The iris moves on this sphere, independently of the visitor's camera.
     normal = unit(np.array([-0.001 - sign * 0.070, -1.0, 0.071]))
     right = unit(np.cross([0.0, 0.0, 1.0], normal))
     up = unit(np.cross(normal, right))
@@ -325,7 +451,17 @@ def eyes(sign):
     # Return to a point just inside the globe, sealing the cap.
     cap[-1] -= normal * 0.2
     pts, fs = rings(cap)
-    part("Iris" + label, fit_face(pts), fs, "Iris", iris.reshape(-1, 3))
+    eye = part("Iris" + label, fit_face(pts), fs, "Iris", iris.reshape(-1, 3))
+    for name, axis, angle in (
+        ("LookLeft", 0, -7),
+        ("LookRight", 0, 7),
+        ("LookUp", 2, 4),
+        ("LookDown", 2, -4),
+    ):
+        delta = pts - centre
+        c, s = np.cos(np.deg2rad(angle)), np.sin(np.deg2rad(angle))
+        delta[:, [axis, 1]] = delta[:, [axis, 1]] @ np.array([[c, s], [-s, c]])
+        expression(eye, name, fit_face(centre + delta))
     eyelashes(sign, label)
 
 
@@ -724,10 +860,16 @@ def face():
         mean = np.stack([np.bincount(row, weights=c[col], minlength=len(p)) / den for c in p.T], 1)
         p += (mean - p) * socket[:, None] * 0.77
     obj = part("Visage • head and neck", p, f, "Carnation", flesh(v))
+    closed, bow = blink(p, v)
+    expression(obj, "Blink", closed)
+    expression(obj, "LidArc", bow)
+    smile(obj, p, v)
     for sign in [-1, 1]:
         eyes(sign)
     sphere, fs = globe((0, -123.5, 1466.4), (25.7, 5.3, 4.7), 48, 28)
-    part("Lèvres • inner shadow", fit_face(sphere), fs, "Carnation", [109, 61, 29])
+    lips = fit_face(sphere)
+    inner = part("Lèvres • inner shadow", lips, fs, "Carnation", [109, 61, 29])
+    smile(inner, lips, sphere)
     return obj, (p, f), pigments_mm
 
 
@@ -808,10 +950,24 @@ def hair(head):
     f = np.linspace(0.004, 1, rows)[:, None]
     yy = 154 + (limit - 154) * f**1.62
     cx, rx, rz, cz = curve(profile, yy).transpose(2, 0, 1)
-    rz -= ease(174, 214, yy) * ease(330, 216, yy) * 29 * ease(0.32, 0.95, np.cos(a))
-    # Ease the strands from the crown into the turn of the brow.
-    rz -= 11.3 * np.exp(-(((yy - 185.0) / 24.0) ** 2)) * ease(0.08, 0.85, np.cos(a))
-    rz += 3.2 * np.exp(-(((yy - 218.0) / 12.0) ** 2)) * ease(0.48, 0.88, np.cos(a))
+    # One continuous front arc, including the part which extends past
+    # the skull at the temples. A forehead ray can miss the head here.
+    brow = curve(
+        [
+            [154, 4],
+            [162, 54],
+            [179, 84],
+            [195, 99],
+            [215, 115],
+            [238, 129],
+            [267, 145],
+            [295, 164],
+            [336, 183],
+            [377, 187],
+        ],
+        yy,
+    )[..., 0]
+    rz += (brow - rz) * ease(-0.42, 0.47, np.cos(a)) * ease(377, 306, yy)
     flow = ease(237, 580, yy)
     theta = a + 0.056 * flow * np.sin(yy * 0.039 + 3 * a) + 0.018 * np.sin(a * 5 + yy * 0.016)
     rib = 1.05 * np.cos(19 * theta) + 0.46 * np.sin(32 * theta) + 0.26 * np.cos(43 * theta)
@@ -824,7 +980,7 @@ def hair(head):
     dz += ease(398, 610, yy) * ease(0.3, 0.76, np.sin(a)) * ease(0, 90, dz) * 34
     # Widen the part above the temples and turn the veil inward at the jaw.
     opening = ease(175, 277, yy) * ease(432, 353, yy) * ease(64, 146, cz + dz)
-    dx += opening * (20 * ease(0, 62, dx) - 8 * ease(-30, -97, dx))
+    dx += opening * (17 * ease(0, 62, dx) - 7 * ease(-30, -97, dx))
     dx += 4 * ease(371, 471, yy) * ease(696, 533, yy) * ease(-40, -103, dx)
     dx -= 6.9 * ease(379, 494, yy) * ease(666, 516, yy) * ease(14, 67, dx) * ease(148, 227, cz + dz)
     dx += (
@@ -867,25 +1023,30 @@ def hair(head):
     # turns under this side of the veil while the head remains upright.
     back = ease(-0.28, -0.57, np.cos(a)) * ease(-0.86, -0.61, np.cos(a))
     dz -= 26.8 * back * ease(-51, -127, dx) * ease(504, 639, yy)
+    # Clear the high point of the far shoulder, under the silk.
+    shoulder = np.exp(-(((yy - 614) / 46) ** 2) - ((a + 2.16) / 0.39) ** 2)
+    dx -= 7.5 * shoulder
+    dz -= 7.1 * shoulder
     # Seat the hairline on the actual brow and temples. Solve against the
     # sculpt rather than letting the rounded lip hang above the forehead.
     skull = BVHTree.FromPolygons(head[0].tolist(), head[1])
-    fit = ease(316, 265, yy) * ease(108, 155, cz + dz) * ease(174, 233, yy)
+    fit = ease(316, 265, yy) * ease(117, 158, cz + dz) * ease(174, 230, yy)
     for j, i in zip(*np.where(fit > 0.001), strict=True):
         hit = skull.ray_cast(
             (float(cx[j, i] + dx[j, i]), float(yy[j, i]), 310.0), (0.0, 0.0, -1.0)
         )[0]
         if hit is not None:
-            diff = hit.z + 1.15 + 0.15 * (limit[0, i] - yy[j, i]) - (cz[j, i] + dz[j, i])
-            dz[j, i] += fit[j, i] * np.clip(diff, -40.0, 6.0)
+            cushion = min(10, 1.1 + 0.15 * (limit[0, i] - yy[j, i]))
+            diff = hit.z + cushion - (cz[j, i] + dz[j, i])
+            dz[j, i] += fit[j, i] * ease(28, 9, -diff) * np.clip(diff, -11.0, 14.0)
     # Smooth the ridges left by the changing slope between the forehead
     # and the temples without pulling back the hairline.
-    for _ in range(2):
+    for _ in range(4):
         smoothed = np.zeros_like(dz)
         for i in range(cols):
             for j in [(i - 1) % cols, (i + 1) % cols]:
                 smoothed[:, i] += np.interp(yy[:, i], yy[:, j], dz[:, j]) * 0.5
-        dz += (smoothed - dz) * ease(310, 228, yy) * ease(90, 143, cz + dz) * 0.52
+        dz += (smoothed - dz) * ease(337, 248, yy) * ease(73, 127, cz + dz) * 0.61
     # An inner layer and three bevels turn the edge into the scalp.
     skin_width = 18 + ease(232, 437, yy) * 19 + flow * 18
     normal = unit(np.stack((np.sin(a) * rx, -ease(320, 165, yy) * 108, np.cos(a) * rz), -1))
@@ -901,7 +1062,7 @@ def hair(head):
         r[:, 1] += (4 + ease(260, 595, limit.ravel()) * 11) * np.sin(np.pi * t)
         rolls.append(r[None])
     # The inside is hidden. Keep its silhouette but use fewer rings.
-    pts = np.concatenate([outer, *rolls, inner[-1::-2], inner[:1]], axis=0)
+    pts = np.concatenate([outer, *rolls, inner[-1:28:-2], inner[27:0:-3], inner[:1]], axis=0)
     p, faces = rings(pts)
 
     def finish(p, n):
@@ -909,7 +1070,12 @@ def hair(head):
         a = np.arctan2(x - 482, 50 - z)
         tone = 0.9 + 0.11 * np.cos(a * 21 + y * 0.05) + 0.09 * ease(677, 344, y)
         tone *= 0.80 + 0.20 * ease(-1, 1, -n[:, 1])
-        return tint([53, 26, 23], tone)
+        # Warm reflected light where fine roots meet the forehead.
+        roots = ease(307, 237, y) * ease(104, 164, z)
+        brow = np.flatnonzero(roots > 0)
+        depth = np.array([skull.find_nearest(p[i])[3] for i in brow])
+        roots[brow] *= ease(10.5, 0, depth)
+        return mix(tint([53, 26, 23], tone), [162, 96, 37], 0.74 * roots)
 
     veil(outer, a)
     ringlets(outer, a.ravel(), skull)
@@ -932,6 +1098,9 @@ def veil(outer, angles):
     gauze = outer + relief[..., None] * outward
     gauze[:, :, 1] += hem * (66.0 + 17 * np.sin(6 * a + 0.3))
     gauze[:, :, 2] += hem * ease(-0.41, 0.34, depth) * 16
+    # Gather the sheer edge into the near curls as it drops to the shoulder.
+    near = ease(0.3, 0.64, lin) * ease(0.06, 0.59, depth)
+    gauze[:, :, 2] -= near * (12 * ease(362, 492, y) + 14 * hem)
     gauze[:, :, 1] += ease(0.91, 1, t) * ease(287, 212, y) * 4.0
     p, f = rings(np.concatenate((gauze[::2], gauze[-1:])), False)
     part("Voile • transparent silk", p, f, "Voile", [54, 28, 21])
@@ -966,13 +1135,13 @@ def comb(surface, angles, lock, skull):
         for i in range(55):
             # The middle part runs over the crown. Forward strands comb
             # outward from the hairline, then turn down alongside the ear.
-            u = (i + rng.uniform(-0.24, 0.24)) / 54
+            u = (i + rng.uniform(-0.41, 0.41)) / 54
             b = 1.011 - 2.513 * u
             root = up * np.cos(b) + gaze * np.sin(b)
             a = (-0.775 if sign < 0 else 0.378) + sign * (2.438 * u + 0.09 * np.sin(4 * u))
             down = 0.38 + 0.55 * u + 0.31 * rng.random()
             last = unit(np.array([np.sin(a), down, np.cos(a)]))
-            t = np.linspace(0, 1, 40)
+            t = np.linspace(0, 1, 30)
             scale = np.sin(t * np.pi)
             d = unit(
                 (1.0 - t[:, None]) * root
@@ -988,8 +1157,8 @@ def comb(surface, angles, lock, skull):
             # strands descend into the larger waves near their ends.
             for _ in range(3):
                 path[1:-1] = 0.24 * (path[2:] + path[:-2]) + 0.52 * path[1:-1]
-            r = 1.56 + 2.76 * rng.random()
-            off = (0.27 + 0.39 * rng.random()) * np.sin(np.pi * t) ** 0.37 * r
+            r = 1.49 + 2.88 * rng.random()
+            off = (0.29 + 0.35 * rng.random()) * np.sin(np.pi * t) ** 0.37 * r
             off -= 2 * ease(0.703, 1, t) + 1.27 * ease(0.1, 0, t)
             path += off[:, None] * n
             bright = 0.81 + 0.48 * rng.random() if i % 2 else 0.72 + 0.43 * rng.random()
@@ -998,12 +1167,12 @@ def comb(surface, angles, lock, skull):
         # Trace the roots against the head, following the hairline near
         # the part. Then let the strands disappear into the crown.
         for i in range(83):
-            t = np.linspace(0, 1, 13)
+            t = np.linspace(0, 1, 9)
             a = -0.25 + sign * (0.008 + 0.594 * (i + rng.uniform(-0.43, 0.43)) / 82)
             phi = a + sign * (0.054 + 0.184 * rng.random()) * t
             u = meridian(angles, a)
             start = np.interp(u, np.arange(ncols), surface[-1, :, 1])
-            wisps = rng.uniform(3.2, 10.3) + 2.6 * np.cos(i * 0.211)
+            wisps = rng.uniform(4.1, 10.1) + 1.9 * np.cos(i * 0.211)
             h = (
                 start
                 + wisps
@@ -1021,10 +1190,10 @@ def comb(surface, angles, lock, skull):
                 path[1:-1] = 0.27 * (path[2:] + path[:-2]) + 0.46 * path[1:-1]
             lock(
                 path,
-                0.112 + 0.184 * rng.random(),
+                0.134 + 0.216 * rng.random(),
                 [0, 0, 1],
                 i,
-                1.06 + 0.67 * rng.random(),
+                1.28 + 0.67 * rng.random(),
                 0.42,
                 True,
             )
@@ -1050,7 +1219,7 @@ def ringlets(surface, angles, skull):
         r = (
             width
             * (0.035 + 0.965 * ease(0, 0.113 if comb else 0.33, t))
-            * (1 - 0.96 * ease(0.73, 1, t))
+            * (1 - 0.971 * ease(0.65 if not comb else 0.71, 1, t))
         )
         wave = a + 0.46 * np.sin(8 * t + seed) + 0.52 * t
         r = r * (0.93 + 0.09 * np.cos(wave * 3) + 0.04 * np.sin(seed + 33 * t))
@@ -1138,7 +1307,7 @@ def ringlets(surface, angles, skull):
             ]
         )
         for i in range(9):
-            stop = (761 if sign < 0 else 734) + 24 * np.cos(i * 2.7) - i * 5
+            stop = (744 if sign < 0 else 716) + 30 * np.cos(i * 2.7) - i * 4
             y = np.linspace(233 + i * 7, stop, 52)
             x, z = curve(guides, y, False).T
             c = ease(317, 547, y)
@@ -1168,6 +1337,11 @@ def ringlets(surface, angles, skull):
                 z += 7.6 * ease(290, 376, y) * ease(537, 441, y)
                 z -= (11.2 + 0.91 * i) * ease(295, 351, y) * ease(539, 445, y)
                 x += (4.5 - 0.62 * i) * ease(364, 440, y) * ease(551, 476, y)
+                # The wisp curves back to the collar instead of hanging
+                # straight down in front of it when seen in profile.
+                end = ease(595, stop, y)
+                x += end * (4.3 * np.sin(0.096 * y + i) + 2.4 * np.cos(0.17 * y))
+                z += end * (-14 + 0.19 * (y - 701) + 2 * np.sin(wave))
             lock(
                 np.column_stack((x, y, z)),
                 [2.4, 7, 10, 4, 5.4, 12, 4, 8, 2][i],
@@ -1175,17 +1349,20 @@ def ringlets(surface, angles, skull):
                 i + 0.34,
                 (1.27 if sign < 0 else 0.96) + 0.28 * np.cos(i * 2.75),
             )
+            # Keep the inner flyaways inside the fall at the jaw. A curl
+            # crossing this silhouette looks attached to the chin in profile.
+            tuck = ease(369, 482, y) * ease(692, 590, y)
             if i % 2 == 0:
                 small = (
                     x
-                    + sign * (8 * np.sin(y * 0.029 + i * 0.5) - 5)
+                    + sign * (8 * np.sin(y * 0.029 + i * 0.5) - 5 + 10 * tuck)
                     + 4 * np.sin(y * (0.074 - 0.003 * i))
                 )
-                accent = z + 12 + 9 * np.sin(y * 0.06 + i)
+                accent = z + 12 + 9 * np.sin(y * 0.06 + i) - 22 * tuck
                 lock(np.column_stack((small, y, accent)), 0.62, [0, 0, 1], i + 0.16, 1.43)
             if i % 3 != 2:
-                fine_x = x - 6 * sign + np.sin(y * 0.15 + i) * 1.6
-                fine_z = z + 6.7 + 4.1 * np.sin(0.09 * y + 2 * i)
+                fine_x = x + sign * (8 * tuck - 6) + np.sin(y * 0.15 + i) * 1.6
+                fine_z = z + 6.7 + 4.1 * np.sin(0.09 * y + 2 * i) - 13 * tuck
                 lock(np.column_stack((fine_x, y, fine_z)), 0.81, [0, 0, 1], i + 0.8, 1.47)
     # A separate fall of hair lies behind the turn of the jaw and settles
     # over the left shoulder. It is rooted above the ear and follows the
@@ -1204,7 +1381,7 @@ def ringlets(surface, angles, skull):
         [721, 347, 99],
     ]
     for i in range(10):
-        y = np.linspace(310 + 4 * i, 695 - 29 * np.cos(3.4 * i), 56)
+        y = np.linspace(310 + 4 * i, 695 - 29 * np.cos(3.4 * i), 48)
         x, z = curve(nape, y).T
         flow = ease(342, 504, y)
         sway = np.sin(0.041 * y + 1.52 * i)
@@ -1252,18 +1429,31 @@ def ringlets(surface, angles, skull):
         )
     # Loose curls close the hollow just below the far ear. They start
     # behind the tendrils and turn back towards the nape at the collar.
-    for i in range(6):
+    for i in range(8):
         t = np.linspace(0, 1, 49)
         y = 353.0 + i * 4.1 + (292.0 + 17.0 * np.cos(i * 2.2)) * t
         curl = 5.1 * np.sin(0.038 * y + 1.6 * i) + 2 * np.cos(0.101 * y + 0.45 * i)
         x = 329.0 + 5.2 * i + curl + 14.4 * ease(396, 481, y) - 25 * ease(541, 621, y)
         z = 124.0 + 6 * np.cos(0.06 * y + 0.61 * i) - i * 3.9 + 19 * t
+        z -= (i * 5.5 + 15.5) * ease(434, 540, y)
+        x -= 3.2 * i * ease(459, 576, y)
+        # Turn the outer tips back into the fall as they reach the collar.
+        turn = ease(502, 633, y) * ease(4, 0, i)
+        x += 10 * turn
+        z -= 18 * turn
         path = np.column_stack((x, y, z))
         lock(path, 9.6 + 1.27 * np.cos(i), [0, 0, 1], i + 0.23, 0.86 + 0.11 * np.sin(i), 0.68)
+    # Turn the underside of the lock back under the fall. Its centre
+    # stays behind the tapered strands as the shoulder rises and falls.
+    for i in range(4):
+        y = np.linspace(458 + 5 * i, 685 + 12 * np.cos(2 * i), 31)
+        x = 349 + i * 6.4 + 11 * np.sin(0.034 * y + 0.42 * i) - 24 * ease(573, 683, y)
+        z = 93 + i * 3.6 + 5.1 * np.sin(0.05 * y + i) - 7 * ease(611, 681, y)
+        lock(np.column_stack((x, y, z)), 9.4, [0, 0, 1], i + 0.36, 0.81, 0.84)
     # Light catches small wisps where the veil falls over the clavicle.
     for side in (-1, 1):
         for i in range(16):
-            t = np.linspace(0.0, 1.0, 47)
+            t = np.linspace(0.0, 1.0, 40)
             drift = ease(0.12, 0.95, t)
             y = 435 + i * 3.2 + (268.0 + 26 * np.cos(i * 3.31)) * t
             curl = (
@@ -1277,6 +1467,8 @@ def ringlets(surface, angles, skull):
             else:
                 x = 578.0 + 3.46 * i + (4.2 + 4.4 * t) * curl - 20.4 * t
                 z = 178.0 + 1.14 * i + 4.8 * curl + 7 * drift - 24 * ease(716, 762, y)
+                x += 6 * ease(684, 546, y)
+                z -= (14 + i * 0.43) * ease(691, 590, y)
             lock(
                 np.column_stack((x, y, z)),
                 0.84 + 0.4 * np.sin(i * 0.78),
@@ -1286,38 +1478,54 @@ def ringlets(surface, angles, skull):
                 0.56,
                 True,
             )
-    for i in range(11):
-        y = np.linspace(451 + 6 * i, 804 + 19 * np.cos(i), 59)
+    # Vary the fall over the near collarbone. Taper the locks on the
+    # surface of the chest before the raised border of the shawl.
+    for i, stop in enumerate([719, 682, 733, 705, 691, 726, 701, 711, 673, 694, 683]):
+        y = np.linspace(451 + 6 * i, stop, 49)
         wave = np.cos(y * 0.043 + 0.79 * i) + 0.44 * np.cos(y * 0.107 + 1.26 * i)
         flow = ease(492, 694, y)
+        end = ease(590, stop, y)
+        phase = 0.092 * (y - stop) + i * 2.08
         x = (
-            569.0
+            569
             + i * 6.22
-            + 10.1 * np.sin(y * 0.023 + i * 0.23)
-            + wave * (3.0 + 3.4 * flow)
-            - 26 * ease(655, 786, y)
+            + 10 * np.sin(y * 0.023 + i * 0.23)
+            + wave * (3 + 3.4 * flow)
+            + end * (4.2 * np.cos(phase) - 6)
         )
-        z = 151.0 + flow * (38.0 + 1.4 * i) + wave * 4.48 - 62 * ease(719, 794, y)
+        z = 151 + flow * (38 + 1.4 * i) + wave * 4.48
+        z += end * (181 + 0.38 * (y - 703) - 0.17 * (x - 563) + 3.9 * np.sin(phase) - z)
         lock(
             np.column_stack((x, y, z)),
-            6.7 + 1.8 * np.cos(0.93 * i),
+            6.2 + 1.8 * np.cos(0.93 * i),
             [0, 0, 1],
             i + 0.29,
             1.07 + 0.24 * np.sin(i),
             0.53,
             True,
         )
+        if i % 2 == 0:
+            fine = x - 4.4 + 3 * np.cos(phase + 0.26)
+            lock(
+                np.column_stack((fine, y, z + 4.2 + 2 * np.sin(phase * 0.7))),
+                1.05,
+                [0, 0, 1],
+                i + 0.85,
+                1.34,
+                0.53,
+                True,
+            )
     # Give the thin veil a broken edge where the hair curls over the
     # far temple. The first and last points turn into the larger locks.
-    for i in range(10):
-        t = np.linspace(0, 1, 39)
-        v = 196.0 + i * 1.96 + 173.0 * t
+    for i in range(8):
+        t = np.linspace(0, 1, 30)
+        v = 201 + i * 2.24 + (167 + 15 * np.sin(i * 0.84)) * t
         u, d = curve(
             [
                 [183, 371, 104],
-                [218, 348, 94],
-                [250, 329, 89],
-                [268, 316, 80],
+                [218, 352, 94],
+                [250, 334, 89],
+                [268, 320, 80],
                 [292, 310, 78],
                 [313, 309, 70],
                 [336, 312, 65],
@@ -1328,14 +1536,14 @@ def ringlets(surface, angles, skull):
         ).T
         sway = np.sin(np.pi * t)
         u += (
-            0.94 * i
-            - 5.1 * sway
-            + (2.4 * np.cos(8 * t + 1.4 * i) + 1.6 * np.sin(21 * t + 0.73 * i)) * sway
+            0.77 * i
+            - 2.3 * sway
+            + (2.2 * np.cos(9 * t + 1.63 * i) + 1.4 * np.sin(20 * t + 0.79 * i)) * sway
         )
         d += 10.1 * np.sin(0.72 * i + 3 * t) * sway
         lock(
             lift(u, v, d),
-            0.46 + 0.19 * np.cos(i * 0.78),
+            0.32 + 0.14 * np.cos(i * 0.78),
             [0, 0, 1],
             i + 0.8,
             1.21 + 0.23 * np.sin(i),
