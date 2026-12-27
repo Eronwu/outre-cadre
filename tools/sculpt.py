@@ -1323,6 +1323,8 @@ def ringlets(surface, angles, skull):
             if sign > 0:
                 x += (13 + 3 * np.cos(i)) * ease(390, 558, y) * ease(775, 680, y)
                 x += (19.4 + 1.07 * i) * ease(517, 624, y) * ease(748, 679, y)
+                # The far curl passes behind the jaw even at the widest turn.
+                z -= 12.6 * ease(2, 0, i) * ease(431, 512, y) * ease(631, 559, y)
             x += (6.1 if sign < 0 else 3.4) * np.exp(-(((y - 373.0) / 78.0) ** 2))
             if sign < 0:
                 x += (21.7 - 1.16 * i) * ease(468, 538, y) * ease(665, 565, y)
