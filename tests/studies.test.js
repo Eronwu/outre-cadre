@@ -131,6 +131,35 @@ test('the same face has relief at the brow, nose, lips and chin and a separate r
   assert(lips.front - chin.front > 0.003)
 })
 
+test('the nasal bridge projects above the cheek and clears the hair in the right profile', () => {
+  const face = doc.meshes.find((m) => m.name.startsWith('Visage'))
+  const hair = doc.meshes.filter((m) => /^(Coiffure|Boucles|Voile)/.test(m.name))
+  assert(hair.length >= 3)
+  // The sitter faces slightly to the left of the easel. Measure relief
+  // along her own forward axis, then check the 90° view in chair space.
+  function front(parts, height, yaw = 0) {
+    let peak = -Infinity
+    for (const mesh of parts) {
+      const p = stream(mesh.primitives[0].attributes.POSITION)
+      for (let i = 0; i < p.length; i += 3) {
+        if (Math.abs(1000 * p[i + 1] - height) > 1) continue
+        peak = Math.max(peak, p[i + 2] * Math.cos(yaw) - p[i] * Math.sin(yaw))
+      }
+    }
+    assert(Number.isFinite(peak))
+    return peak * 1000
+  }
+  const [root, upper, middle, lower, tip] = [1284, 1266, 1256, 1246, 1237].map((h) =>
+    front([face], h, 0.253),
+  )
+  assert(upper - root > 6 && middle - upper > 3 && lower - middle > 2 && tip > lower)
+  assert(tip - root > 16 && tip - root < 21)
+  assert(front([face], 1237) - front([face], 1276) > 11)
+  for (const h of [1284, 1276, 1266, 1256, 1246, 1237]) {
+    assert(front([face], h) - front(hair, h) > 14, 'Hair obscures the face at ' + h + ' mm')
+  }
+})
+
 test('eye positions match the painting from the easel across aspect ratios', () => {
   for (const [width, height] of [
     [1280, 800],

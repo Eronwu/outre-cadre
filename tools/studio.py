@@ -796,9 +796,16 @@ def part(name, points, faces, material_name, finish):
         x, h, d = p.T
         reach = ease(225, 346, h) * ease(735, 590, h) * ease(26, 132, d)
         turn = 20 * ease(420, 347, x) + 19 * ease(516, 581, x)
+        # Sweep both temple locks towards the ears. Move all layers along
+        # the easel rays so the veil follows the hair and keeps its outline.
+        sweep = ease(215, 334, h) * ease(494, 367, h) * ease(23, 202, d)
+        setback = sweep * (32 * ease(504, 554, x) + 16 * ease(423, 347, x))
         p = lift(
             *project(p).T,
-            d - reach * turn - ease(512, 685, h) * ease(88, 172, d) * 32 * ease(448, 355, x),
+            d
+            - reach * turn
+            - setback
+            - ease(512, 685, h) * ease(88, 172, d) * 32 * ease(448, 355, x),
         )
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(blender_xyz(p).tolist(), [], faces)
@@ -1091,7 +1098,15 @@ def shade_study(skin_coords):
                 )
                 smooth = unit(0.32 * smooth + 0.68 * avg)
             detail = 0.11 + 0.095 * ease(1.236, 1.274, local) * ease(1.33, 1.285, local)
-            # Retain a finer sculpted edge at the eye than at the chin.
+            # Retain the changes of plane where each wing curls inward
+            # and the septum returns to the upper lip.
+            alae = ease(1.215, 1.229, local) * ease(1.256, 1.237, local)
+            detail += (
+                0.34
+                * alae
+                * ease(0.032, 0.016, abs(points[:, 0] + 0.035))
+                * ease(-0.110, -0.132, points[:, 1])
+            )
             normal_field = unit(mix(smooth, normals, detail))
             mesh.normals_split_custom_set_from_vertices(normal_field.tolist())
         # Use metres in Blender and millimetres for the anatomical controls.

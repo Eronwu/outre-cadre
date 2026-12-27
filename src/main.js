@@ -99,7 +99,8 @@ async function start() {
   }
   resize()
   window.addEventListener('resize', resize)
-  const startView = new URLSearchParams(location.search).get('view')
+  const params = new URLSearchParams(location.search)
+  const startView = params.get('view')
   const direct = startView === 'portrait' || startView === 'orbit'
   const soundtrack = music($('#music'), toast)
   let lookingAtFeast = false,
@@ -277,7 +278,7 @@ async function start() {
       return
     }
     clearTimeout(turnTimer)
-    if (enter) soundtrack.visit('valley')
+    if (enter) soundtrack.visit('terrace')
     else hallMusic(false, true)
     if (orbit) easel()
     pause()
@@ -586,12 +587,19 @@ async function start() {
     const el = $(selector)
     if (el.textContent !== value) el.textContent = value
   }
+  // Separate thresholds keep the cue stable when pausing at the steps.
+  let downriver = false
   function labels() {
     document.body.classList.toggle('seated', inside && !stand)
     document.body.classList.toggle('orbiting', Boolean(orbit))
     $('#orbit').hidden = !inside || stand || Boolean(orbit)
     $('#lens').hidden = !orbit
     if (inside) {
+      const river = stand && pose.z < (downriver ? 14 : 12)
+      if (downriver !== river) {
+        downriver = river
+        soundtrack.visit(river ? 'river' : 'terrace')
+      }
       const returning = facingFrame()
       $('#explore').hidden = stand && !returning
       const action = returning ? copy.return : copy.walk
@@ -706,10 +714,12 @@ async function start() {
     if (t >= 1) arrive(enter)
   }
   if (direct) {
-    soundtrack.visit('valley')
+    soundtrack.visit('terrace')
     arrive(true)
     if (startView === 'orbit') {
       orbit = inspection({ closeUp: true })
+      const degrees = Number(params.get('angle'))
+      if (Number.isFinite(degrees)) orbit.turn(T.MathUtils.degToRad(degrees % 360), 0)
       orbit.frame(camera)
       labels()
     }

@@ -46,13 +46,14 @@ The valley and trees were made with built-in ImageGen. The [prompt record](PROMP
 
 ## Music
 
-Three original instrumental loops were created for Passage 711 with OpenAI Sound, then edited for continuous playback and encoded as mono MP3 files. The music is a contemporary interpretation of each setting.
+Four original instrumental pieces were created with OpenAI Sound for this chapter. Each develops through contrasting sections. The edits balance their levels, shape their entrances and endings and use 32 kHz mono MP3 for delivery. The music is a contemporary interpretation of each setting.
 
 | Location | File | Loop duration |
 | --- | --- | --- |
-| Room 711 | [gallery.mp3](../public/music/gallery.mp3) | 44 s |
-| Facing Veronese’s banquet | [cana.mp3](../public/music/cana.mp3) | 32.73 s |
-| Inside Leonardo’s landscape | [valley.mp3](../public/music/valley.mp3) | 68 s |
+| Room 711 | [Piano, strings and harp](../public/music/room-711.mp3) | 78 s |
+| Facing Veronese’s banquet | [Dance of the recorders and viols](../public/music/feast.mp3) | 72 s |
+| Leonardo’s terrace | [Viol, lute and flute](../public/music/terrace.mp3) | 108 s |
+| River, bridge and cypresses | [A pastoral dialogue](../public/music/river.mp3) | 114 s |
 
 ## The sculpted sitter
 
@@ -63,6 +64,8 @@ The neutral head, neck and hand topology comes from Dan Ulrich’s [Human Base M
 The painting serves as a reference for proportions, pose and colour. Comparisons with the view from the easel guided the placement of the eyes, the curve of the smile and the colour washes on the face, neck and hands. [Glazes](../tools/glazes.csv) records the centre and spread of each wash in millimetres and the adjustment to each colour channel. The figure build uses these values and the neutral mesh, with no image inputs. The eyes, lids, lashes, hair, veil, clothing and chair have their own geometry.
 
 The comparison in the README shows a crop of the painting next to the WebGL sculpture on a neutral background. Its camera matches the game’s easel. The profile, the back of the head and hidden parts of the hands and clothes are interpretations.
+
+For the profile study we checked the transition from the nasal bones to cartilage and soft tissue against [Anatomy of the nasal profile](https://pmc.ncbi.nlm.nih.gov/articles/PMC2526105/). We used the landmarks described by [Sforza and colleagues](https://www.sciencedirect.com/science/article/pii/S0379073810003762) to estimate the angle at the root between the base and the tip. The sculpt uses surface extrema as approximations. Population measurements provide context and cannot identify this sitter’s actual profile.
 
 ## Software and models
 

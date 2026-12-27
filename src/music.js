@@ -4,9 +4,10 @@ import { t } from './locale.js'
 // One score per destination. The gallery remains silent until the visitor
 // opts in. A remembered preference still waits for a browser gesture.
 const scores = {
-  gallery: { path: '/music/gallery.mp3', duration: 44, padded: 44.064 },
-  cana: { path: '/music/cana.mp3', duration: 32.727, padded: 32.796 },
-  valley: { path: '/music/valley.mp3', duration: 68, padded: 68.04 },
+  gallery: { path: '/music/room-711.mp3', duration: 78, padded: 78.048 },
+  cana: { path: '/music/feast.mp3', duration: 72, padded: 72.036 },
+  terrace: { path: '/music/terrace.mp3', duration: 108, padded: 108.036 },
+  river: { path: '/music/river.mp3', duration: 114, padded: 114.048 },
 }
 const preference = 'outrecadre:music'
 export function music(button, toast) {
@@ -16,7 +17,8 @@ export function music(button, toast) {
     scene = 'gallery',
     version = 0
   const voices = new Set()
-  const clips = new Map()
+  const files = new Map()
+  const positions = new Map()
   try {
     enabled = localStorage.getItem(preference) === 'on'
   } catch {}
@@ -29,6 +31,12 @@ export function music(button, toast) {
   function fadeOut(track, seconds) {
     const { player, level } = track
     const now = context.currentTime
+    // Re-enter at the phrase we left, even if a visitor alternates views
+    // quickly. An older, fading voice must never overwrite this position.
+    if (track === voice) {
+      const length = player.loopEnd - player.loopStart
+      positions.set(track.path, (now - track.start) % length)
+    }
     if (level.gain.cancelAndHoldAtTime) level.gain.cancelAndHoldAtTime(now)
     else level.gain.cancelScheduledValues(now)
     level.gain.setTargetAtTime(0, now, seconds / 5)
@@ -40,21 +48,25 @@ export function music(button, toast) {
     for (const track of voices) fadeOut(track, 0.14)
     voice = null
   }
-  function clip(path) {
-    if (!clips.has(path)) {
-      const pending = fetch(asset(path))
-        .then((response) => {
-          if (!response.ok) throw new Error('Missing score')
-          return response.arrayBuffer()
-        })
-        .then((bytes) => context.decodeAudioData(bytes))
-        .catch((error) => {
-          clips.delete(path)
-          throw error
-        })
-      clips.set(path, pending)
+  async function clip(path) {
+    // Cache the smaller MP3 files. Release the decoded samples (up to
+    // 22 MB per track at 48 kHz) when their crossfade finishes.
+    if (!files.has(path)) {
+      const pending = fetch(asset(path)).then((response) => {
+        if (!response.ok) throw new Error('Missing score')
+        return response.arrayBuffer()
+      })
+      files.set(path, pending)
     }
-    return clips.get(path)
+    const pending = files.get(path)
+    try {
+      const bytes = await pending
+      // decodeAudioData takes ownership of its argument.
+      return await context.decodeAudioData(bytes.slice(0))
+    } catch (error) {
+      if (files.get(path) === pending) files.delete(path)
+      throw error
+    }
   }
   async function play() {
     const request = ++version
@@ -72,10 +84,9 @@ export function music(button, toast) {
       // Never play a stale request if the visitor has already turned back.
       const player = context.createBufferSource()
       const level = context.createGain()
-      const next = { player, level, path }
       player.buffer = buffer
       player.loop = true
-      // Some decoders retain the MP3 frame padding. These three encodes
+      // Some decoders retain the MP3 frame padding. These encodes
       // have 576 leading samples at 32 kHz when decoded in WebKit. Leave
       // gapless decoders alone, even after resampling to the device rate.
       if (Math.abs(buffer.duration - padded) < 2 / buffer.sampleRate) {
@@ -84,6 +95,8 @@ export function music(button, toast) {
       } else {
         player.loopEnd = buffer.duration
       }
+      const offset = positions.get(path) || 0
+      const next = { player, level, path, start: context.currentTime - offset }
       player.connect(level).connect(context.destination)
       player.onended = () => {
         voices.delete(next)
@@ -92,8 +105,8 @@ export function music(button, toast) {
       }
       level.gain.value = 0
       level.gain.setTargetAtTime(0.59, context.currentTime, 0.34)
-      player.start(0, player.loopStart)
-      if (voice) fadeOut(voice, 1.7)
+      player.start(0, player.loopStart + offset)
+      if (voice) fadeOut(voice, 2.1)
       voice = next
       voices.add(voice)
     } catch {

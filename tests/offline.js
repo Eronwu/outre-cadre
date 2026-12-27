@@ -6,6 +6,14 @@ const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'chro
 try {
   const page = await browser.newPage({ offline: true, viewport: { width: 1120, height: 680 } })
   const errors = []
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const result = start.apply(this, args)
+      window.loopSeconds = Math.round(this.loopEnd - this.loopStart)
+      return result
+    }
+  })
   page.on('pageerror', (e) => {
     console.error(e.message)
     errors.push(e.message)
@@ -51,7 +59,11 @@ try {
   assert.equal(await page.locator('#title').innerText(), 'Vue du peintre')
   await page.locator('#explore').click()
   await page.locator('#inspect').waitFor({ state: 'visible' })
+  await page.keyboard.down('ArrowUp')
+  await page.waitForFunction(() => window.loopSeconds === 114, null, { timeout: 12000 })
+  await page.keyboard.up('ArrowUp')
   await page.locator('#painter').click()
+  await page.waitForFunction(() => window.loopSeconds === 108, null, { timeout: 6000 })
   await page.locator('#title').filter({ hasText: 'Vue du peintre' }).waitFor()
   await page.locator('#exit').click()
   await scene('gallery')

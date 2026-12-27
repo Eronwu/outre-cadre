@@ -221,6 +221,11 @@ def flesh(v):
     wash(33, 11, roll + 7.45, 1.85, 0.59, [92, 50, 22])
     wash(30, 13, 1522.6, 2.2, 0.29, [92, 53, 24])
     wash(7, 7, 1495, 4, 0.43, [89, 49, 21])
+    # An arc of umber on the recessed inner lip of each nostril and
+    # a shorter half-tone where the wing turns into the cheek.
+    rim = 1497.4 - 0.048 * (a - 9.1) ** 2
+    wash(9.4, 3.2, rim, 1.18, 0.34, [51, 28, 15])
+    wash(17.9, 1.54, 1501.1, 4.01, 0.2, [98, 53, 25])
     wash(0, 8, 1479, 8, 0.24, [211, 126, 62])
     wash(22, 6, 1468, 5, 0.47, [100, 54, 21])
     wash(7, 13, 1468, 5, 0.39, [134, 59, 27])
@@ -564,21 +569,21 @@ def face():
     def gauss(value, centre, radius):
         return np.exp(-0.5 * ((value - centre) / radius) ** 2)
 
-    # Round the forehead into a recessed nasal root. Taper the dorsum
-    # towards a short, articulated tip distinct from the alar wings.
+    # Keep a small break at the root and support the full length of the
+    # dorsum. Deltas in millimetres relative to the landmark-fitted cage.
     bridge = curve(
         [
             [1217, 0],
-            [1222, -1.7],
-            [1226, -4.05],
-            [1231, -5.6],
-            [1236, -4.24],
-            [1239, -4.25],
-            [1244, -6.07],
-            [1254, -6.1],
-            [1271, -4.6],
-            [1282, -3.62],
-            [1289, -0.75],
+            [1222, -1.36],
+            [1226, -0.82],
+            [1231, -1.21],
+            [1236, 0.54],
+            [1239, 0.39],
+            [1244, 0.37],
+            [1254, -0.57],
+            [1271, -1.49],
+            [1282, -2.38],
+            [1289, -0.39],
             [1297, 0.24],
             [1306, 0.55],
             [1332, 0.07],
@@ -586,9 +591,9 @@ def face():
         ],
         height,
     )[:, 0]
-    nose = bridge * gauss(x, 0, 11.0) * ease(113, 136, -y)
+    nose = bridge * gauss(x, 0, 8.9) * ease(113, 136, -y)
     nose -= 5.21 * gauss(a, 10.1, 4.1) * gauss(height, 1234, 10.9) * ease(109, 141, -y)
-    nose += 1.68 * gauss(a, 13.8, 3.4) * gauss(height, 1230.6, 3.5) * ease(109, 141, -y)
+    nose += 3.65 * gauss(a, 13.1, 3.65) * gauss(height, 1230.6, 4.0) * ease(109, 141, -y)
     nose -= 1.92 * gauss(a, 6.5, 2.4) * gauss(height, 1225.1, 2.1) * ease(109, 141, -y)
     # A short philtrum, the two gently rolled edges of the lips and a
     # shallow labiomental fold. Both mouth corners recede into the cheek.
@@ -666,9 +671,9 @@ def face():
         [
             [1210, 0.0],
             [1216, -1.37],
-            [1220, -2.48],
-            [1223, -2.9],
-            [1227, -2.0],
+            [1220, -2.25],
+            [1223, -2.11],
+            [1227, -1.85],
             [1230, -1.42],
             [1234, -0.26],
             [1237, -0.52],
@@ -685,13 +690,18 @@ def face():
     relief = ridge * gauss(x, 0, 8.8) * ease(107, 135, -y)
     relief += 1.75 * gauss(a, 10, 5) * gauss(level, 1224, 4.1)
     relief += 1.9 * gauss(a, 16, 8) * gauss(level, 1218, 9.2)
-    relief -= 1.38 * gauss(a, 12, 6) * gauss(level, 1234, 5)
+    relief -= 1.16 * gauss(a, 12, 6) * gauss(level, 1234, 5)
+    # Give each alar rim its own curved undercut. Lift the base of
+    # the columella gently clear of the philtrum.
+    relief -= 1.47 * gauss(a, 17.5, 1.97) * gauss(h, 1500, 5)
+    relief -= 1.34 * gauss(a, 8.8, 2.62) * gauss(h, 1497, 1.56)
+    w -= 3.4 * gauss(a, 0, 8) * gauss(level, 1222, 6) * ease(107, 138, -y)
     # Recede from lower lip to chin. Reconnect the soft mass under
     # the cheek to the side plane of the mandible.
     relief -= 1.28 * gauss(a, 0, 11) * gauss(level, 1204, 4.2)
     relief -= 2.41 * gauss(a, 0, 19) * gauss(level, 1183, 11)
     relief += 1.6 * gauss(a, 28, 12) * gauss(level, 1207, 16)
-    relief -= 1.6 * gauss(x, 34, 12) * gauss(level, 1240, 12)
+    relief -= 3.5 * gauss(x, 31, 13) * gauss(level, 1243, 12)
     relief += 0.72 * gauss(a, 7, 6) * gauss(level, 1209, 3.2)
     relief -= 1.05 * gauss(x, 0, 10) * gauss(level, 1215, 3.8)
     # Soften the change in plane at the jaw angle under the cheekbone.
