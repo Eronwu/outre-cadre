@@ -34,7 +34,7 @@ async function create(options) {
     window.scoreLoops = []
     AudioBufferSourceNode.prototype.start = function (...args) {
       const result = start.apply(this, args)
-      window.scoreLoops.push(this.loop && this.buffer.duration)
+      window.scoreLoops.push(this.loop && Math.round(1000 * (this.loopEnd - this.loopStart)))
       return result
     }
     const raf = window.requestAnimationFrame.bind(window)
@@ -327,8 +327,8 @@ try {
   assert.equal(await page.locator('body').getAttribute('data-scene'), 'gallery')
   await playing()
   assert.equal(scores().length, 3)
-  const played = await page.evaluate(() => window.scoreLoops.map(Math.round))
-  assert.deepEqual(played, [44, 33, 44, 68, 44])
+  const played = await page.evaluate(() => window.scoreLoops)
+  assert.deepEqual(played, [44000, 32727, 44000, 68000, 44000])
   await page.locator('#music').click()
   assert.equal(await page.locator('#music').getAttribute('aria-pressed'), 'false')
   await page.locator('#language').selectOption('zh')

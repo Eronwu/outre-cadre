@@ -4,9 +4,9 @@ import { t } from './locale.js'
 // One score per destination. The gallery remains silent until the visitor
 // opts in. A remembered preference still waits for a browser gesture.
 const scores = {
-  gallery: '/music/gallery.mp3',
-  cana: '/music/cana.mp3',
-  valley: '/music/valley.mp3',
+  gallery: { path: '/music/gallery.mp3', duration: 44, padded: 44.064 },
+  cana: { path: '/music/cana.mp3', duration: 32.727, padded: 32.796 },
+  valley: { path: '/music/valley.mp3', duration: 68, padded: 68.04 },
 }
 const preference = 'outrecadre:music'
 export function music(button, toast) {
@@ -58,7 +58,7 @@ export function music(button, toast) {
   }
   async function play() {
     const request = ++version
-    const path = scores[scene]
+    const { path, duration, padded } = scores[scene]
     if (!enabled || !path || voice?.path === path) {
       button.removeAttribute('aria-busy')
       return
@@ -75,6 +75,15 @@ export function music(button, toast) {
       const next = { player, level, path }
       player.buffer = buffer
       player.loop = true
+      // Some decoders retain the MP3 frame padding. These three encodes
+      // have 576 leading samples at 32 kHz when decoded in WebKit. Leave
+      // gapless decoders alone, even after resampling to the device rate.
+      if (Math.abs(buffer.duration - padded) < 2 / buffer.sampleRate) {
+        player.loopStart = 576 / 32000
+        player.loopEnd = player.loopStart + duration
+      } else {
+        player.loopEnd = buffer.duration
+      }
       player.connect(level).connect(context.destination)
       player.onended = () => {
         voices.delete(next)
@@ -83,7 +92,7 @@ export function music(button, toast) {
       }
       level.gain.value = 0
       level.gain.setTargetAtTime(0.59, context.currentTime, 0.34)
-      player.start()
+      player.start(0, player.loopStart)
       if (voice) fadeOut(voice, 1.7)
       voice = next
       voices.add(voice)
